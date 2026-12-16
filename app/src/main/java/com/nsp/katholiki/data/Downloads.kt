@@ -105,7 +105,7 @@ object Downloads {
         repeat(5) {
             val c = url.openConnection() as HttpURLConnection
             c.connectTimeout = 20_000; c.readTimeout = 60_000; c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", "KATHOLIKI (Android; +https://github.com/newsparkproductions-19/NSP19-apps)")
+            c.setRequestProperty("User-Agent", "KATHOLIKI (Android; +https://github.com/newsparkproductions-19/katholiki)")
             try {
                 val code = c.responseCode
                 if (code in 300..399) { url = URL(url, c.getHeaderField("Location") ?: throw Importers.ImportError("Bad redirect")); return@repeat }

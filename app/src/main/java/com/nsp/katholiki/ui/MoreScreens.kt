@@ -604,9 +604,9 @@ class SupportScreen(m: MainActivity) : Screen(m) {
             },
         ))
         col.addView(ui.heading("Other ways"))
-        col.addView(ui.item("Report a problem on GitHub", "github.com/newsparkproductions-19/NSP19-apps/issues") {
+        col.addView(ui.item("Report a problem on GitHub", "github.com/newsparkproductions-19/katholiki/issues") {
             m.awaitingResult = true
-            runCatching { m.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/newsparkproductions-19/NSP19-apps/issues"))) }.onFailure { m.awaitingResult = false }
+            runCatching { m.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/newsparkproductions-19/katholiki/issues"))) }.onFailure { m.awaitingResult = false }
         })
         return ui.scroll(col)
     }

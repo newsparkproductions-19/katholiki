@@ -30,17 +30,15 @@ A small, private Catholic faith companion for Android 5.0 and newer. Free, open 
 
 ## Download
 
-- **GitHub:** the APK is attached to each KATHOLIKI release on the [Releases page](https://github.com/newsparkproductions-19/NSP19-apps/releases?q=KATHOLIKI). Latest: [KATHOLIKI 0.1.0](https://github.com/newsparkproductions-19/NSP19-apps/releases/tag/katholiki-v0.1.0).
+- **GitHub:** the APK is attached to each release on the [Releases page](https://github.com/newsparkproductions-19/katholiki/releases). Latest: [KATHOLIKI 0.1.0](https://github.com/newsparkproductions-19/katholiki/releases/tag/v0.1.0).
 
 ### Get updates automatically with Obtainium
 
-[Obtainium](https://github.com/ImranR98/Obtainium) is a free, open-source app installer that installs apps straight from their GitHub releases and tells you when a new version is out. This repository holds more than one app, so add two filters:
+[Obtainium](https://github.com/ImranR98/Obtainium) is a free, open-source app installer that installs apps straight from their GitHub releases and tells you when a new version is out. Add this repository once:
 
 1. Install Obtainium from its [releases page](https://github.com/ImranR98/Obtainium/releases) (or from F-Droid or IzzyOnDroid).
-2. In Obtainium tap **Add App** and paste: `https://github.com/newsparkproductions-19/NSP19-apps`
-3. Under **Filter release titles by regular expression** enter: `^KATHOLIKI`
-4. Under **Filter APKs by regular expression** enter: `KATHOLIKI.*\.apk`
-5. Tap **Add**, then **Install**. Future versions of KATHOLIKI will show up in Obtainium as updates.
+2. In Obtainium tap **Add App** and paste: `https://github.com/newsparkproductions-19/katholiki`
+3. Tap **Add**, then **Install**. Future versions of KATHOLIKI will show up in Obtainium as updates.
 
 The app is signed with the same release key every time, so updates install over the old version and keep your data.
 

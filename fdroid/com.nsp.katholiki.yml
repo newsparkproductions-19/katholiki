@@ -7,25 +7,25 @@ AntiFeatures:
     en-US: Optional downloads and daily readings use escriva.org, catholic-daily-reflections.com and bible.usccb.org, whose texts are not free.
 AuthorName: New Spark Productions
 AuthorEmail: nsp2019@protonmail.com
-WebSite: https://github.com/newsparkproductions-19/NSP19-apps/tree/HEAD/katholiki
-SourceCode: https://github.com/newsparkproductions-19/NSP19-apps/tree/HEAD/katholiki
-IssueTracker: https://github.com/newsparkproductions-19/NSP19-apps/issues
-Changelog: https://github.com/newsparkproductions-19/NSP19-apps/blob/HEAD/katholiki/CHANGELOG.md
+WebSite: https://github.com/newsparkproductions-19/katholiki
+SourceCode: https://github.com/newsparkproductions-19/katholiki
+IssueTracker: https://github.com/newsparkproductions-19/katholiki/issues
+Changelog: https://github.com/newsparkproductions-19/katholiki/blob/HEAD/CHANGELOG.md
 
 AutoName: KATHOLIKI
 
 RepoType: git
-Repo: https://github.com/newsparkproductions-19/NSP19-apps.git
+Repo: https://github.com/newsparkproductions-19/katholiki.git
 
 Builds:
   - versionName: 0.1.0
     versionCode: 1
-    commit: katholiki-v0.1.0
-    subdir: katholiki/app
+    commit: v0.1.0
+    subdir: app
     gradle:
       - yes
 
 AutoUpdateMode: Version
-UpdateCheckMode: Tags ^katholiki-v
+UpdateCheckMode: Tags ^v
 CurrentVersion: 0.1.0
 CurrentVersionCode: 1
