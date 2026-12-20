@@ -1,0 +1,251 @@
+import { useEffect, useState } from 'preact/hooks';
+
+/** Every setting KATHOLIKI keeps. Stored only in this browser (localStorage). */
+export const DEFAULTS = {
+  // first run
+  firstRunDone: false,
+  language: 'en',
+  userName: '',
+  greeting: 'Peace be with you',
+  // appearance
+  theme: 'light' as 'light' | 'sepia' | 'dark' | 'black' | 'grey',
+  accent: 'marian',
+  customAccent: '#1f4e8c',
+  customBackground: '',
+  gradient: false,
+  gradientHeader: true,
+  gradientEnd: '#6a8fc7',
+  gradientAngle: 'TL_BR',
+  gradientCards: false,
+  cornerRadius: 14,
+  compactHome: false,
+  // tabs (0.2.0: new users start with four tabs)
+  tabOrder: ['today', 'readings', 'bible', 'pray', 'plans', 'books', 'meditate'] as string[],
+  hiddenTabs: ['plans', 'books', 'meditate'] as string[],
+  startTab: 'today',
+  tabPosition: 'bottom' as 'bottom' | 'top',
+  tabLabels: true,
+  // today tab
+  homeCards: ['season', 'verse', 'readings', 'prayer', 'rosary', 'angelus', 'plan', 'spiritual', 'fast'] as string[],
+  hiddenCards: [] as string[],
+  dailyBook: 'imitation',
+  // reading options
+  fontFamily: 'serif',
+  fontSize: 19,
+  lineSpacing: 1.6,
+  letterSpacing: 0,
+  paragraphSpacing: 0.6,
+  readerMargin: 18,
+  justify: false,
+  boldText: false,
+  verseNumbers: true,
+  versePerLine: false,
+  redLetters: true,
+  outlineDepth: 3,
+  readingFullscreen: false,
+  autoScroll: 0,
+  readingKeepAwake: false,
+  volumeKeysScroll: true,
+  warmth: 0,
+  dimming: 0,
+  brightness: 0,
+  nightAuto: false,
+  nightFrom: 21,
+  // bibles
+  bibleId: 'bsb',
+  readingsBible: 'bsb',
+  deuterocanon: true,
+  commentary: '',
+  lastBook: 'JHN',
+  lastChapter: 1,
+  // prayer
+  rosaryFatima: true,
+  rosaryLitany: false,
+  haptics: true,
+  prayKeepAwake: false,
+  favPrayers: [] as string[],
+  customPrayers: [] as { id: string; title: string; text: string }[],
+  // reminders / privacy / help
+  reminders: [] as { id: string; label: string; time: string }[],
+  neutralNotifications: false,
+  secureScreen: false,
+  disguise: 'none' as 'none' | 'calculator' | 'notepad',
+  passcodeHash: '',
+  tips: true,
+  seenTips: [] as string[],
+  welcomeAnimation: true,
+  // fasting
+  fastKinds: ['CHURCH_FAST', 'FRIDAY_ABSTINENCE'] as string[],
+  fastingSafetySeen: false,
+  // ---- Settings copied from AndBible (0.2.0) ----
+  strongsGreek: [] as string[],
+  strongsHebrew: [] as string[],
+  robinsonMorph: [] as string[],
+  wordLookup: [] as string[],
+  navigateToVerse: false,
+  linksWindow: true,
+  screenKeepOn: false,
+  doubleTapFullscreen: true,
+  autoFullscreen: false,
+  toolbarButtonAction: 'menu',
+  oneStepBookmarking: false,
+  swipeMode: 'CHAPTER',
+  nightModeSwitching: 'manual',
+  nightMode: false,
+  disableClickToEdit: false,
+  notesFormat: 'HTML',
+  fontSizeMultiplier: 100,
+  hideStatusBar: false,
+  hideButtonsFullscreen: true,
+  hideWindowButtons: false,
+  hideRefOverlay: false,
+  activeWindowIndicator: true,
+  oneTapBible: ['bookmark', 'bookmarkNote', 'paragraph', 'notes', 'share', 'compare', 'speak', 'memorize'] as string[],
+  oneTapOther: ['bookmark', 'bookmarkNote', 'paragraph', 'speak'] as string[],
+  colorMode: 'normal',
+  einkMode: false,
+  disableAnimations: false,
+  discreteMode: false,
+  showCalculator: false,
+  calculatorPin: '1234',
+  experimental: [] as string[],
+  bluetoothButtons: true,
+  manualDocuments: false,
+  showErrorBox: false,
+  openBibleLinks: false,
+  // text display (AndBible "Global text options")
+  workspaceColor: '#1f4e8c',
+  textColorDay: '',
+  bgColorDay: '',
+  noiseDay: 0,
+  bgImageOpacityDay: 100,
+  textColorNight: '',
+  bgColorNight: '',
+  noiseNight: 0,
+  bgImageOpacityNight: 100,
+  maxTextWidth: 760,
+  topMargin: 0,
+  hyphenation: false,
+  strongs: 'off',
+  morph: false,
+  italicAdded: true,
+  footnotes: true,
+  footnotesInline: false,
+  xrefs: true,
+  expandXrefs: false,
+  sectionTitles: true,
+  titleScrollButton: false,
+  pageNumber: false,
+  infiniteScroll: false,
+  pageScrollAmount: 90,
+  scrollHelperLines: false,
+  helperLineStyle: 'dashed',
+  pageButtons: false,
+  ordinals: false,
+  readingProgress: true,
+  showBookmarks: true,
+  myNotesIcons: true,
+  aiDocMarkers: false,
+  hiddenLabels: [] as string[],
+  markAsReadButton: true,
+  memorizationIndicators: true,
+  autoTrackReading: false,
+  // progress & memorization
+  autoMarkMemorized: true,
+  memorizeFullWords: false,
+  memorizeVisibility: 'light',
+  memorizeHeatmap: true,
+  memorizeHideUsed: false,
+  memorizeIncludeRef: true,
+};
+
+export type Settings = typeof DEFAULTS;
+const KEY = 'katholiki.settings';
+
+function load(): Settings {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+  } catch {
+    /* ignore */
+  }
+  return { ...DEFAULTS };
+}
+
+let state: Settings = load();
+const listeners = new Set<() => void>();
+
+export function getSettings() {
+  return state;
+}
+
+export function setSettings(patch: Partial<Settings>) {
+  state = { ...state, ...patch };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    /* storage full or blocked */
+  }
+  listeners.forEach((l) => l());
+}
+
+export function resetSettings(keys?: (keyof Settings)[]) {
+  if (!keys) {
+    state = { ...DEFAULTS, firstRunDone: true, language: state.language, theme: state.theme };
+  } else {
+    const patch: Partial<Settings> = {};
+    keys.forEach((k) => ((patch as any)[k] = (DEFAULTS as any)[k]));
+    state = { ...state, ...patch };
+  }
+  setSettings({});
+}
+
+export function useSettings(): Settings {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const l = () => force((n) => n + 1);
+    listeners.add(l);
+    return () => listeners.delete(l);
+  }, []);
+  return state;
+}
+
+/** Small JSON store for user data (plans, notes, bookmarks, progress). */
+export function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
+  const full = 'katholiki.' + key;
+  const [v, setV] = useState<T>(() => {
+    try {
+      const raw = localStorage.getItem(full);
+      return raw ? (JSON.parse(raw) as T) : initial;
+    } catch {
+      return initial;
+    }
+  });
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent).detail;
+      if (d && d.key === full) setV(d.value);
+    };
+    window.addEventListener('katholiki-store', on);
+    return () => window.removeEventListener('katholiki-store', on);
+  }, [full]);
+  const set = (nv: T) => {
+    setV(nv);
+    try {
+      localStorage.setItem(full, JSON.stringify(nv));
+    } catch {
+      /* ignore */
+    }
+    window.dispatchEvent(new CustomEvent('katholiki-store', { detail: { key: full, value: nv } }));
+  };
+  return [v, set];
+}
+
+export function readStored<T>(key: string, initial: T): T {
+  try {
+    const raw = localStorage.getItem('katholiki.' + key);
+    return raw ? (JSON.parse(raw) as T) : initial;
+  } catch {
+    return initial;
+  }
+}

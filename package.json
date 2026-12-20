@@ -1,0 +1,20 @@
+{
+  "name": "katholiki",
+  "private": true,
+  "version": "0.2.0",
+  "description": "KATHOLIKI 0.2.0 — a small, private companion for Catholic prayer and Scripture (web version). Public domain (The Unlicense).",
+  "license": "Unlicense",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node scripts/check-size.mjs",
+    "size": "node scripts/check-size.mjs"
+  },
+  "dependencies": {
+    "preact": "^10.24.3"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.9.1",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10"
+  }
+}
