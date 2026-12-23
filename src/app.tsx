@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getSettings, setSettings, useSettings } from './store';
 import { applyTheme } from './theme';
+import { startReminderClock } from './reminders';
 import { t } from './i18n';
 import { Icon, nav, useHold, useRoute } from './ui';
 import { Welcome } from './screens/Welcome';
@@ -54,6 +55,7 @@ export function App() {
     const id = setInterval(() => applyTheme(getSettings()), 60000);
     return () => clearInterval(id);
   }, []);
+  useEffect(() => startReminderClock(), []);
   useEffect(() => {
     if (splash) {
       const id = setTimeout(() => setSplash(false), 1100);

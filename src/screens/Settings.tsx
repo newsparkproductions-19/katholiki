@@ -3,6 +3,7 @@ import { DEFAULTS, resetSettings, setSettings, useSettings, type Settings } from
 import { LANGUAGES, t } from '../i18n';
 import { ACCENT_CHOICES } from '../theme';
 import { checkNewPasscode, hashPasscode, normalise } from '../passcode';
+import { hhmm, REMINDER_KINDS, showReminder, toMinutes } from '../reminders';
 import { Header, Icon, nav, Row, Select, Sheet, Slider, Switch, toast } from '../ui';
 import { CARD_NAMES } from './Today';
 import { TAB_IDS } from '../app';
@@ -477,16 +478,46 @@ function ReminderSettings() {
   const s = useSettings();
   const [time, setTime] = useState('07:00');
   const [label, setLabel] = useState('Morning prayer');
-  const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
-  const test = async () => {
-    if (typeof Notification === 'undefined') return toast('Notifications are not available in this browser');
+  const [perm, setPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'unsupported');
+  const ask = async () => {
+    if (typeof Notification === 'undefined') { toast('Notifications are not available in this browser'); return false; }
     const p = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
-    if (p === 'granted') new Notification(s.neutralNotifications ? 'Reminder' : 'KATHOLIKI reminder', { body: s.neutralNotifications ? 'You have a reminder.' : 'Time to pray.', icon: './icon.png' });
-    else toast('Notifications are blocked for this site');
+    setPerm(p);
+    if (p !== 'granted') toast('Notifications are blocked for this site');
+    return p === 'granted';
+  };
+  const test = async () => {
+    if (await ask()) {
+      const kind = s.reminderKinds[0] || 'night';
+      if (!(await showReminder(kind, { title: 'Reminder', body: 'You have a reminder.' }))) toast('Nothing to remind you of right now');
+    }
+  };
+  const toggle = async (id: string, on: boolean) => {
+    if (on) await ask();
+    setSettings({ reminderKinds: on ? [...s.reminderKinds.filter((x) => x !== id), id] : s.reminderKinds.filter((x) => x !== id) });
   };
   return (
     <div class="page settings">
       <Header title={t('reminders')} back="/settings" />
+      <div class="list">
+        {REMINDER_KINDS.map((k) => {
+          const on = s.reminderKinds.includes(k.id);
+          const m = s.reminderTimes[k.id] ?? k.minutes;
+          return (
+            <Row
+              title={k.title}
+              summary={on ? `Every day at ${hhmm(m)}` : 'Off'}
+              right={
+                <span class="field-row" style="margin:0;gap:8px">
+                  {on && <input type="time" value={hhmm(m)} onInput={(e) => setSettings({ reminderTimes: { ...s.reminderTimes, [k.id]: toMinutes((e.target as HTMLInputElement).value) } })} />}
+                  <Switch checked={on} onChange={(v) => toggle(k.id, v)} />
+                </span>
+              }
+            />
+          );
+        })}
+      </div>
+      <h3 class="grp">Your own reminders</h3>
       <div class="list">
         {s.reminders.length === 0 && <Row title="No reminder" />}
         {s.reminders.map((r) => (

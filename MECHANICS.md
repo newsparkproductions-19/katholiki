@@ -212,6 +212,41 @@ This app has **no native code**: the APK holds no `.so` libraries, only `classes
 - fast days: `ev_74907c6b…`, `ev_880aaeff…`, `ev_6eff3441…`
 - home cards: `ev_27290e8d…`, `ev_502f84ec…`
 
-## 12. Not read yet
+## 12. Reminders — `ReminderReceiver.onReceive`, `La/g;-><clinit>`, `La/g;->a(Context, kind)`
+`ReminderReceiver.onReceive`: on `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` it reschedules everything (`La/g;->d`); otherwise it calls `La/g;->a(context, kind)` to show one reminder.
+
+**Kinds and default times** (`La/g;-><clinit>`, `La/f;` = Kind(minutes, id, title), in this order):
+
+| id | title | minutes | time |
+|---|---|---|---|
+| verse | Verse of the day | 0x1a4 = 420 | 07:00 |
+| plan | Reading plan | 0x186 = 390 | 06:30 |
+| rosary | Rosary | 0x492 = 1170 | 19:30 |
+| angelus6 | Angelus (morning) | 0x168 = 360 | 06:00 |
+| angelus12 | Angelus (noon) | 0x2d0 = 720 | 12:00 |
+| angelus18 | Angelus (evening) | 0x438 = 1080 | 18:00 |
+| night | Night prayer and examen | 0x50a = 1290 | 21:30 |
+| fast | Fast and abstinence days | 0x4b0 = 1200 | 20:00 |
+| diet | Today's menu | 0x195 = 405 | 06:45 |
+
+**What each says** (`La/g;->a`):
+- verse @001d..0053: title "Verse of the day", text `<verse text> — <reference>` using the verse of §4. No notification if the verse can't be read.
+- rosary @007d..00b4: "Rosary" / `Today: the <Joyful|Sorrowful|Glorious|Luminous> Mysteries.` The weekday rule matches §4 (Sunday = 1: 2, 7 Joyful; 3, 6 Sorrowful; 5 Luminous; others Glorious).
+- angelus6/12/18 @01c7..01e0: if `La/b;->e0(today)` is `Lb/F;->f` (EASTER, from `Lb/F;-><clinit>`), it shows "Regina Caeli" / "Queen of Heaven, rejoice, alleluia."; otherwise "The Angelus" / "The Angel of the Lord declared unto Mary…".
+- night @00db: "Night prayer" / "Examine your day, give thanks, and rest in God's peace."
+- fast @00ee..01af: looks at **tomorrow** (`Lb/h;->j(1)`) across the chosen fast kinds. Title `Tomorrow: <name>`; text is the non-empty parts joined with " — ". No notification if tomorrow is not a fast day.
+- diet @01bc: "Today's menu" / "Open KATHOLIKI to see today's meals."
+- plan @01e5..0295: `plan:<id>` uses that plan; plain `plan` uses the current plan (`Lc/v;->b`). With c = current day and today = days since start + 1, there is **no notification when c > today** (ahead). Otherwise the title is the plan name and the text is `Day <c>: <readings joined ", ">`, plus ` (<today − c> days behind)` when behind.
+- @02af..0336: when `neutralNotifications` is on **or `disguise` ≠ "none"**, the title becomes "Reminder" and the text "You have a reminder.".
+- @0353..0382: the notification id is the kind's position + 1, or a hash for `plan:` ids. So each kind replaces its own earlier notification.
+
+→ **src/reminders.ts** has `REMINDER_KINDS` with these times, and `reminderContent()` builds these texts. **Settings → Reminders** lists the nine kinds, each with an on/off switch and a time; the user's own reminders sit below them. A once-a-minute clock fires each reminder once a day while the site is open, and also within 30 minutes after its time, so a tab opened a little late still reminds. A browser tag per kind matches the "replace its own" rule.
+
+Differences from the original:
+- A website can't wake itself, so reminders only fire while a tab is open.
+- The web version has no menu, so "Today's menu" only shows its fixed text.
+- Fast-day text uses the fast's own label and detail from §8.
+- Evidence: `ev_aec51938…` (kinds), `ev_9847bd83…`, `ev_d4cc4e08…` (texts), `ev_a7d48f48…` (season enum).
+
+## 13. Not read yet
 - The Bible reader's layout code.
-- The reminder scheduling (`ReminderReceiver`).

@@ -72,6 +72,9 @@ export const DEFAULTS = {
   customPrayers: [] as { id: string; title: string; text: string }[],
   // reminders / privacy / help
   reminders: [] as { id: string; label: string; time: string }[],
+  // the original's nine reminder kinds (La/g;-><clinit>): which are on, and any changed times (minutes after midnight)
+  reminderKinds: [] as string[],
+  reminderTimes: {} as Record<string, number>,
   neutralNotifications: false,
   secureScreen: false,
   disguise: 'none' as 'none' | 'calculator' | 'notepad',
