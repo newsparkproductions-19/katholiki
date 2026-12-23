@@ -95,6 +95,23 @@ export function season(date: Date): Season {
   return named('ORDINARY', 'Ordinary Time', 'green', feasts[md] || (isSun ? `${ORD[wk]} Sunday in Ordinary Time` : `${wd} of the ${ORD[wk]} week in Ordinary Time`), wk);
 }
 
+// Ld/P1;->h "season" card @04de..05a7 — the next three of these dates (on or after today), soonest first.
+export function upcomingFeasts(date: Date): { name: string; date: Date }[] {
+  const d = atNoon(date);
+  const y = d.getFullYear();
+  const list = [
+    { name: 'Ash Wednesday', date: addDays(easter(y), -46) },
+    { name: 'Palm Sunday', date: addDays(easter(y), -7) },
+    { name: 'Easter Sunday', date: easter(y) },
+    { name: 'Pentecost', date: addDays(easter(y), 49) },
+    { name: 'First Sunday of Advent', date: adventStart(y) },
+    { name: 'Christmas', date: new Date(y, 11, 25, 12) },
+    { name: 'Ash Wednesday', date: addDays(easter(y + 1), -46) },
+    { name: 'Easter Sunday', date: easter(y + 1) },
+  ];
+  return list.filter((f) => f.date >= d).sort((a, b) => a.date.getTime() - b.date.getTime()).slice(0, 3);
+}
+
 export const SEASON_COLOURS: Record<string, string> = { violet: '#6a3d9a', white: '#c9a227', green: '#2e7d32', red: '#b71c1c', rose: '#d81b60' };
 
 // ---------- fast and abstinence ----------
@@ -122,9 +139,12 @@ export function fastFor(date: Date, kinds: string[]): { label: string; detail: s
     if (inLent && isFri) return { label: 'Friday of Lent', detail: 'Abstinence: no meat. Fish, eggs and dairy are allowed. From age 14.' };
   }
   if (kinds.includes('EMBER_DAYS')) {
-    const emberWeeks = [addDays(ash, 4), addDays(e, 49), embSep(y), addDays(adventStart(y), 14)];
-    for (const sun of emberWeeks) {
-      for (const off of [3, 5, 6]) if (key === ymd(addDays(sun, off))) return { label: 'Ember day', detail: 'Partial fast, prayer for the seasons and for vocations.' };
+    // Lb/x;->c case EMBER_DAYS + La/b;->o: the first Wednesday strictly after each anchor, then Friday and
+    // Saturday. Anchors: first Sunday of Lent (Easter − 42), Pentecost, 14 September, 13 December.
+    // The original marks them "Partial fast until noon" (Lb/w; UNTIL_NOON).
+    for (const anchor of [addDays(e, -42), addDays(e, 49), new Date(y, 8, 14, 12), new Date(y, 11, 13, 12)]) {
+      const wed = emberWednesday(anchor);
+      for (const off of [0, 2, 3]) if (key === ymd(addDays(wed, off))) return { label: 'Ember day', detail: 'Partial fast until noon: water only until noon, then ordinary meals.' };
     }
   }
   if (kinds.includes('ADVENT_FRIDAYS') && isFri && d >= adventStart(y) && d.getMonth() === 11 && d.getDate() < 25)
@@ -133,10 +153,10 @@ export function fastFor(date: Date, kinds: string[]): { label: string; detail: s
   if (kinds.includes('WEDNESDAY_FRIDAY') && (d.getDay() === 3 || isFri)) return { label: d.getDay() === 3 ? 'Wednesday' : 'Friday', detail: 'Partial fast until evening.' };
   return null;
 }
-function embSep(y: number) {
-  // Sunday after the Exaltation of the Cross (14 September)
-  const x = new Date(y, 8, 14, 12);
-  return addDays(x, 7 - x.getDay());
+function emberWednesday(anchor: Date) {
+  let d = addDays(anchor, 1);
+  while (d.getDay() !== 3) d = addDays(d, 1);
+  return d;
 }
 
 // ---------- Rosary ----------
@@ -159,9 +179,9 @@ export const MYSTERIES: Record<string, { name: string; days: string; list: Myste
   GLORIOUS: { name: 'Glorious', days: 'Wednesday and Sunday', list: [
     { title: 'The Resurrection', ref: 'Mark 16:6', fruit: 'Faith' },
     { title: 'The Ascension', ref: 'Mark 16:19', fruit: 'Hope' },
-    { title: 'The Descent of the Holy Spirit', ref: 'Acts 2:4', fruit: 'Openness to the Holy Spirit' },
+    { title: 'The Descent of the Holy Spirit', ref: 'Acts 2:4', fruit: 'Love of God' },
     { title: 'The Assumption of Mary', ref: 'Revelation 12:1', fruit: 'Grace of a happy death' },
-    { title: 'The Coronation of Mary', ref: 'Revelation 12:1', fruit: "Trust in Mary's intercession" },
+    { title: 'The Coronation of Mary', ref: 'Judith 15:9', fruit: "Trust in Mary's intercession" },
   ] },
   LUMINOUS: { name: 'Luminous', days: 'Thursday', list: [
     { title: 'The Baptism of the Lord', ref: 'Matthew 3:17', fruit: 'Openness to the Holy Spirit' },
@@ -171,6 +191,7 @@ export const MYSTERIES: Record<string, { name: string; days: string; list: Myste
     { title: 'The Institution of the Eucharist', ref: 'Matthew 26:26', fruit: 'Adoration' },
   ] },
 };
+// Ld/P1;->h "rosary" card @05e5: Mon/Sat Joyful, Tue/Fri Sorrowful, Thu Luminous, Sun/Wed Glorious.
 export function mysteriesFor(d: Date) {
   return ['GLORIOUS', 'JOYFUL', 'SORROWFUL', 'GLORIOUS', 'LUMINOUS', 'SORROWFUL', 'JOYFUL'][d.getDay()];
 }

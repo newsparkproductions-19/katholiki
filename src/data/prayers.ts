@@ -149,9 +149,22 @@ export const PRAYERS: Prayer[] = [
 export const PRAYER_BY_ID: Record<string, Prayer> = Object.fromEntries(PRAYERS.map((p) => [p.id, p]));
 
 /** One prayer each day, turning through the list. */
+// Ld/P1;->h "prayer" card @064f: list = Lc/G;->a (33 prayers) + Lc/G;->b (4 litanies), in this order;
+// index = epoch day modulo 37 (made positive). Only the original's own prayers take part.
+export const DAILY_PRAYER_ORDER = [
+  'sign', 'our-father', 'hail-mary', 'glory-be', 'apostles-creed', 'nicene-creed', 'morning-offering', 'guardian-angel',
+  'st-patrick', 'evening', 'eternal-rest', 'grace-before', 'grace-after', 'angelus', 'regina-caeli', 'hail-holy-queen',
+  'memorare', 'sub-tuum', 'magnificat', 'contrition', 'faith', 'hope', 'love', 'anima-christi', 'spiritual-communion',
+  'before-crucifix', 'come-holy-spirit', 'st-michael', 'st-joseph', 'st-francis', 'suscipe', 'divine-praises', 'te-deum',
+  'litany-loreto', 'litany-holy-name', 'litany-sacred-heart', 'litany-st-joseph',
+];
 export function prayerOfDay(d: Date) {
-  const n = Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86400000);
-  const skip = ['sign', 'angelus', 'regina-caeli', 'divine-mercy', 'st-michael-chaplet', 'night-examen'];
-  const pool = PRAYERS.filter((p) => !p.cat.startsWith('Latin') && p.cat !== 'Litanies' && !p.cat.startsWith('Chaplets') && !skip.includes(p.id));
-  return pool[n % pool.length];
+  const epochDay = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  const pool = DAILY_PRAYER_ORDER.map((id) => PRAYERS.find((p) => p.id === id)).filter((p): p is Prayer => !!p);
+  return pool[((epochDay % pool.length) + pool.length) % pool.length];
+}
+/** Ld/P1;->h @0694..06b1 — the Today card shows the first 6 lines, with "…" when there are more. */
+export function prayerPreview(text: string) {
+  const lines = text.split('\n');
+  return lines.slice(0, 6).join('\n') + (lines.length > 6 ? '…' : '');
 }

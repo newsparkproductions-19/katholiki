@@ -1,0 +1,217 @@
+# KATHOLIKI 0.1.0 — mechanics read from the original
+
+These values, formulas and rules come from the original Android app
+(`KATHOLIKI-0.1.0.apk`, sha256 `9e6648cd…2c2c`). It is a Kotlin/Dalvik app, so there
+is no native machine code. Each function was read as Dalvik bytecode with Craft Anything's
+Android method viewer. Addresses are written `Lclass;->method @offset`, and the offset is in
+16-bit code units inside that method. The class names are R8-obfuscated names.
+
+Where the web build uses a value, the source file is named in **bold**.
+
+---
+
+## 1. Theme palettes — `Ld/b2;-><init>(MainActivity, Lc/v;)`
+
+`Ld/N0;` is the palette record. `Ld/N0;->toString` prints
+`Palette(name=, dark=, bg=, surface=, text=, sub=, divider=, accent=, onAccent=, red=)`.
+
+| theme (`theme` pref) | address | dark | bg | surface | text | sub | divider | red |
+|---|---|---|---|---|---|---|---|---|
+| light (default) | @00e2 | no | `#f7f6f3` | `#ffffff` | `#1d1b18` | `#6b675f` | `#e4e1da` | `#b3261e` |
+| sepia | @0077 | no | `#f4ecd8` | `#fbf5e6` | `#3b2f20` | `#7a6a55` | `#e0d3b5` | `#a8321e` |
+| dark | @00ff | yes | `#121417` | `#1e2126` | `#e8e6e1` | `#a5a29b` | `#2e3238` | `#ff7b72` |
+| black | @009e | yes | `#000000` | `#0e0e0e` | `#e0e0e0` | `#9a9a9a` | `#262626` | `#ff6b6b` |
+| grey | @00c3 | no | `#ffffff` | `#ffffff` | `#000000` | `#555555` | `#999999` | `#000000` |
+
+An unknown theme name falls through to *light*.
+→ **src/theme.ts `THEMES`**
+
+### Night switching — @000d..005c
+- `nightFrom` is in minutes after midnight. The default is **−1, which means off**. `nightTo` defaults to **360 (06:00)**.
+- `now` = hour × 60 + minute. If `from ≤ to`, it is night when `from ≤ now < to`. Otherwise it is night when `now ≥ from` or `now < to`.
+- At night the theme becomes `dark`, unless the theme is `grey` or `black`. Those two never change.
+
+→ **src/theme.ts `isNight`, `palette`**. The web settings keep hour pickers: `nightFrom` (default 21) and the new `nightTo` (default 6). They feed the same window rule.
+
+### Custom background — @011e..0186
+The custom background is used when `Lc/v;->c()` is not 0 and the theme is not `grey`:
+- `dark` = luminance(bg) < **0.18** (`0x3fc70a3d70a3d70a`)
+- `surface` = blend(bg, white, dark ? **0.07** : **0.6**) (`La/b;->d(IIF)`)
+- `text` = dark ? `#edebe6` : `#1d1b18`
+- `sub` = dark ? `#a8a49c` : `#5f5b54`
+- `divider` = blend(bg, dark ? white : black, **0.12**)
+
+→ **src/theme.ts `palette`**
+
+### Luminance — `La/b;->C(I)D`
+`0.2126·R + 0.7152·G + 0.0722·B`, with each channel linearised by `La/b;->D`.
+→ **src/theme.ts `luminance`**
+
+## 2. Accent colours — `Ld/b2;-><init>` @018a..0272 and `Ld/b2;-><clinit>`
+
+The accent list in the original's order is: `marian` Marian blue, `gold` Gold, `crimson` Crimson, `green` Green, `purple` Purple, `season` Liturgical season, and `custom` My colour (colour wheel). The default is `marian`.
+
+| accent | light palette | dark palette | address |
+|---|---|---|---|
+| marian (and any unknown name) | `#1e4f91` | `#8ab4f8` | @019a / @0251 |
+| crimson | `#9e1b32` | `#ff8a80` | @0210 / @020d |
+| green | `#2e7d32` | `#7bd389` | @0234 / @0230 |
+| gold | `#9a6b00` | `#e2b44f` | @0245 / @0241 |
+| purple | `#5e35b1` | `#c9a7f5` | @025b / @0257 |
+| (white, internal) | `#8a6d1f` | `#e8e6e1` | @0223 / @021f |
+
+- The `grey` theme always uses a black accent (@01bc).
+- `custom` reads `accentColor`, default `#1e4f91` (@01a5).
+- `season` maps the season from §3 as follows: ADVENT → purple, CHRISTMAS → gold, ORDINARY → green, LENT → purple, TRIDUUM → crimson, EASTER → gold (@01d0..01f9).
+- **onAccent** is black when luminance(accent) > **0.55** (`0x3fe199999999999a`) and white otherwise (@0261).
+
+→ **src/theme.ts `ACCENTS`, `ACCENT_CHOICES`, `palette`**
+
+### Fonts — @0276..02da
+- `fontFamily` defaults to `serif`. The choices are `sans` (SANS_SERIF), `mono` (MONOSPACE) and `condensed` (`sans-serif-condensed`). Anything else uses SERIF.
+- `fontSize` defaults to **18**.
+
+→ **src/store.ts**: `fontSize: 18` (was 19).
+
+## 3. Liturgical season — `La/b;->e0(Lb/h;)Lb/F;`
+
+The enum `Lb/F;` holds ADVENT, CHRISTMAS, ORDINARY, LENT, TRIDUUM and EASTER. In the rules below, E is Easter (`La/b;->m`), A is the First Sunday of Advent (`La/b;->s`), and the date is d.
+
+1. A ≤ d < 25 Dec → **ADVENT**
+2. d ≥ 25 Dec → **CHRISTMAS**
+3. d ≤ the Sunday after 6 Jan (6 Jan + ((8 − dow) mod 7, or 7 if that is 0), where dow runs Sun=1..Sat=7) → **CHRISTMAS**
+4. E − 46 ≤ d < E − 3 → **LENT**
+5. E − 3 ≤ d < E → **TRIDUUM**
+6. E ≤ d ≤ E + 49 → **EASTER**
+7. otherwise → **ORDINARY**
+
+→ **src/data/liturgy.ts `season`** already followed these rules; I checked it against them.
+
+### Upcoming dates on the season card — `Ld/P1;->h` @04de..05a7
+The candidates are Ash Wednesday (E−46), Palm Sunday (E−7), Easter Sunday, Pentecost (E+49), First Sunday of Advent, Christmas (25 Dec), next year's Ash Wednesday and next year's Easter Sunday. The card keeps those on or after today, sorts them by date, and shows **the first 3**.
+→ **src/data/liturgy.ts `upcomingFeasts`**, shown on the Today season card.
+
+## 4. Today cards — `Ld/P1;->h(String, Lb/h;)`
+
+The card is chosen by a hash switch at @001d.
+
+### Verse of the day — `Lc/L;->a(Lb/h;)`
+- index = (days from 1 January of the same year to today) **mod 226**.
+- The list is `Lc/L;-><clinit>`: 226 references starting Genesis 1:1, Genesis 1:27, Genesis 28:15 … Revelation 22:13. The web build had them in alphabetical order with a made-up `(n·7) mod len` formula. Both are now fixed.
+- The card shows “text”, then “— reference”.
+
+→ **src/data/verses.ts**
+
+### A prayer for today — @064f..06c9
+- list = `Lc/G;->a` (33 prayers) followed by `Lc/G;->b` (4 litanies).
+- index = epochDay mod 37, made positive.
+- The order is: sign, our-father, hail-mary, glory-be, apostles-creed, nicene-creed, morning-offering, guardian-angel, st-patrick, evening, eternal-rest, grace-before, grace-after, angelus, regina-caeli, hail-holy-queen, memorare, sub-tuum, magnificat, contrition, faith, hope, love, anima-christi, spiritual-communion, before-crucifix, come-holy-spirit, st-michael, st-joseph, st-francis, suscipe, divine-praises, te-deum, litany-loreto, litany-holy-name, litany-sacred-heart, litany-st-joseph.
+- The title is “A prayer for today · <title>”. The body is the **first 6 lines**, with “…” added if the prayer has more than 6.
+- The 0.2.0 added prayers are not part of this rotation, which keeps the original's daily choice.
+
+→ **src/data/prayers.ts `DAILY_PRAYER_ORDER`, `prayerOfDay`, `prayerPreview`**
+
+### Holy Rosary — @05e5..0601
+The weekday is Sun=1..Sat=7:
+- Mon, Sat → Joyful
+- Tue, Fri → Sorrowful
+- Thu → Luminous
+- Sun, Wed → Glorious
+
+The card says “Today: the <name> Mysteries”. Mysteries, Scripture references and fruits come from `Lc/G;-><clinit>` @0412.
+- The Descent of the Holy Spirit: the fruit is **Love of God**.
+- The Coronation of Mary: the reference is **Judith 15:9**.
+
+→ **src/data/liturgy.ts `MYSTERIES`, `mysteriesFor`**. The two items above were wrong in the web build before.
+
+### Reading plan — @00b2..0192
+- `c` is the first plan day with unread readings, and `today` = days since the start + 1.
+- If today < 1, the card shows “Starts <date>.”
+- If c < today, it adds “ · N days behind”, where N = today − c. If c > today, it adds “ · ahead of schedule”.
+- If nothing is left, it shows “Finished. Thanks be to God!”.
+
+→ **src/screens/Plans.tsx `planPosition`, `planToday`**, and the Today plan card.
+
+## 5. Plan catch-up — `Ld/b1;->h(Lb/J;)`
+
+`Ld/W0;->a` cases 2 and 3 call it with `Lb/J;` KEEP_END_DATE (0) or KEEP_DAILY_AMOUNT (1).
+
+1. Days with keys below `c` are kept as they are (@001d..004a).
+2. from = max(c, today) (@00ed..00f5).
+3. KEEP_END_DATE gives total = max(total, from) (@010d). KEEP_DAILY_AMOUNT gives total = from − c + total (@0103).
+4. total = min(total, **7300**) (`0x1c84`, @0111).
+5. Everything from day c onward is laid out again over the reading days from `from` to `total`, skipping rest days (`La/b;->X`). If there are no reading days, it all goes on `from` (@011d..0131).
+
+→ **src/screens/Plans.tsx `catchUpPlan`**. The web build used to compute a different “days per day” estimate.
+
+## 6. Disguise passcode
+
+Set — `Ld/j1;->onClick` @0000..00ec:
+1. The passcode is trimmed and lower-cased (Locale.ROOT). If the two entries differ, it shows “Not the same / The two entries differ. Try again.”
+2. The length must be 4–64 (`4 ≤ len < 0x41`). The calculator also needs digits only. Otherwise it shows “Too short” with “Use at least 4 digits.” or “Use at least 4 characters.”.
+3. It makes a salt of 16 random bytes and runs **PBKDF2WithHmacSHA1** with **20000** iterations (`0x4e20`) and a **256-bit** key (`La/b;->k`, `0x100`).
+4. It stores `passcodeHash` = `"20000:" + hex(salt) + ":" + hex(hash)`.
+
+Check — `La/b;->k0(passcode, stored)`:
+- It splits `stored` on “:” and needs exactly 3 parts.
+- It parses the rounds and hex-decodes the salt and hash (`La/b;->j0`).
+- It derives the key from trim + lower-case of the passcode and compares in constant time (`MessageDigest.isEqual`).
+
+→ **src/passcode.ts**, used by Settings → Privacy and by the calculator/notepad screens. This replaces the earlier salted SHA-256.
+
+## 7. Tabs — `Lc/v;->l`, `Lc/v;->j`, `MainActivity.<clinit>`
+
+- The tab ids are 0 Today, 1 Bible, 2 Plans, 3 Pray, 4 More, 5 Settings, 6 Meditate, 7 Books and 8 Daily readings.
+- The default `tabOrder` is `"0,8,1,2,3,7,6,4,5"`, which means Today, Daily readings, Bible, Plans, Pray, Books, Meditate, More, Settings.
+- The default `hiddenTabs` is `"6"` (Meditate).
+
+→ **src/store.ts** now uses the original order. Following the 0.2.0 request, new users start with four tabs: Plans, Books and Meditate are hidden, so the bar shows Today, Daily readings, Bible, Pray.
+
+## 8. Fast days — `Lb/x;->c(Lb/v;, year, start, days, Lb/w;)`
+
+The enum `Lb/v;` holds LENT_CHURCH, FRIDAY_ABSTINENCE, WEDNESDAY_FRIDAY, EMBER_DAYS, ADVENT_FRIDAYS, DANIEL_21, ESTHER_3, NINEVEH_1, FORTY_DAYS and CUSTOM (1–40 days).
+The enum `Lb/w;` holds CHURCH_FAST, ABSTINENCE, UNTIL_NOON, UNTIL_EVENING, ONE_MEAL, DANIEL and EUCHARISTIC.
+
+- **Lent (@0272):**
+  - Ash Wednesday (E−46) is CHURCH_FAST.
+  - Each Friday from E−44 that is before Good Friday is ABSTINENCE.
+  - Good Friday (E−2) is CHURCH_FAST.
+- **Every Friday (@024a)** is ABSTINENCE.
+- **Wednesday and Friday (@0216)** is UNTIL_EVENING.
+- **Ember days (@01b3, `La/b;->o`):**
+  - Take the first Wednesday strictly after each anchor, plus the Friday and Saturday of that week.
+  - The anchors are E−42 (the First Sunday of Lent), E+49 (Pentecost), 14 September and 13 December.
+  - The kind is **UNTIL_NOON** (“Water only until noon, then ordinary meals”).
+- **Advent Fridays (@0171):** every Friday from the first Friday of Advent until before 25 December.
+- **Daniel (21 days), Esther (3), Nineveh (1), Forty days (Sundays skipped) and custom 1–40 days** are personal fast plans that start on a chosen date (@0130, @00f0, @00e4, @0082, @0032).
+
+→ **src/data/liturgy.ts `fastFor`**. Ember days now use the original anchors and the “until noon” wording. Before, they used the Sunday after 14 September and the third Sunday of Advent. The Church-fast, Friday, Wednesday/Friday and Advent rules already matched. The personal fast plans (Daniel, Esther, Nineveh, Forty days, custom) are documented here but are **not yet in the web build**.
+
+## 9. Today card order — `Lc/v;->k`, `Lc/K;-><clinit>`
+
+`Lc/v;->k` reads `homeCards`. When nothing is saved, it uses `Lc/K;->a` joined with “,”. It keeps only the names it knows, then adds any missing card at the end.
+
+`Lc/K;-><clinit>` builds that list with `filled-new-array/range {v0 .. v10}`. The strings are loaded into registers out of order (v9 = season, v10 = prayer), so the real order is:
+**readings, verse, plan, reflection, book, rosary, meditation, fasting, menu, season, prayer**.
+
+→ **src/store.ts `homeCards`** now uses that order. The web names are slightly different: book is called *spiritual* and fasting is called *fast*. This build has no reflection, meditation or menu cards, and it keeps its extra Angelus card after the Rosary.
+
+## 10. How the list orders were checked
+A small decoder followed every `aput-object` / `filled-new-array` together with the register that held each value (`const-string`, `new-instance` + `<init>`, `move-object*`). It confirmed index by index that:
+- `Lc/G;->a` is the 33 prayers in the order of §4, and `Lc/G;->b` is the 4 litanies in the order of §4.
+- `Lc/L;->a` (verses) is exactly the 226 references in **src/data/verses.ts**, Genesis 1:1 first.
+
+## 11. About the tools
+This app has **no native code**: the APK holds no `.so` libraries, only `classes.dex`. The native string search and the pseudocode tool refuse both the APK and `classes.dex` (“not native machine code”), and JEB is not set up on this computer. So every function above was read as Dalvik bytecode with Craft Anything's Android method viewer (`android_method_show`), and references were followed with `android_class_users_find`. Evidence ids for the main reads:
+- palette builder: `ev_31ac504b…`, `ev_1070d4fc…`, `ev_f5f7e86b…`
+- season: `ev_0d7e6e31…`
+- Today cards: `ev_2ee3edfc…`, `ev_febb3d9f…`, `ev_bfaf184e…`, `ev_05c06eb5…`
+- verse of the day: `ev_f96d2287…`
+- passcode: `ev_c498d4aa…`, `ev_763d3662…`, `ev_028d2623…`
+- catch-up: `ev_5adbecf6…`
+- fast days: `ev_74907c6b…`, `ev_880aaeff…`, `ev_6eff3441…`
+- home cards: `ev_27290e8d…`, `ev_502f84ec…`
+
+## 12. Not read yet
+- The Bible reader's layout code.
+- The reminder scheduling (`ReminderReceiver`).

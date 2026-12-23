@@ -2,8 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { setSettings, useSettings } from '../store';
 import { locale, t } from '../i18n';
 import { Card, nav, Tip } from '../ui';
-import { fastFor, MYSTERIES, mysteriesFor, season, SEASON_COLOURS } from '../data/liturgy';
-import { prayerOfDay } from '../data/prayers';
+import { fastFor, MYSTERIES, mysteriesFor, season, SEASON_COLOURS, upcomingFeasts } from '../data/liturgy';
+import { prayerOfDay, prayerPreview } from '../data/prayers';
 import { verseOfDay } from '../data/verses';
 import { parseRef, refLabel } from '../data/books';
 import { getBook, getPassage } from '../data/loader';
@@ -50,6 +50,11 @@ export function Today() {
     season: (
       <Card title={sea.title} sub={`${sea.name} · Sunday cycle ${sea.sundayCycle} · Weekday cycle ${sea.weekdayCycle}`} onClick={() => nav('/readings')}>
         <div class="season-dot" style={{ background: SEASON_COLOURS[sea.colour] }} title={`Liturgical colour: ${sea.colour}`} />
+        <ul class="feasts">
+          {upcomingFeasts(now).map((f) => (
+            <li>{f.name} · {f.date.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</li>
+          ))}
+        </ul>
       </Card>
     ),
     verse: (
@@ -67,7 +72,7 @@ export function Today() {
       const p = prayerOfDay(now);
       return (
         <Card title={t('prayerToday') + ' · ' + p.title} onClick={() => nav('/prayer/' + p.id)}>
-          <p class="clamp">{p.text}</p>
+          <p class="pre-line">{prayerPreview(p.text)}</p>
         </Card>
       );
     })(),
@@ -84,7 +89,7 @@ export function Today() {
     plan: plan ? (
       <Card title={t('readingPlan') + ' · ' + plan.name} sub={plan.label} onClick={() => nav('/plans/' + plan.id)}>
         <div class="progress"><span style={{ width: plan.pct + '%' }} /></div>
-        <div class="card-sub">{plan.pct}% read{plan.behind > 0 ? ` · ${plan.behind} days behind` : ''}</div>
+        <div class="card-sub">{plan.pct}% read{plan.behind > 0 ? ` · ${plan.behind} days behind` : plan.ahead ? ' · ahead of schedule' : ''}</div>
       </Card>
     ) : (
       <Card title={t('readingPlan')} sub="Make your own plan for the Bible or any book." onClick={() => nav('/plans')}>

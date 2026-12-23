@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { DEFAULTS, resetSettings, setSettings, useSettings, type Settings } from '../store';
 import { LANGUAGES, t } from '../i18n';
-import { ACCENTS } from '../theme';
+import { ACCENT_CHOICES } from '../theme';
+import { checkNewPasscode, hashPasscode, normalise } from '../passcode';
 import { Header, Icon, nav, Row, Select, Sheet, Slider, Switch, toast } from '../ui';
 import { CARD_NAMES } from './Today';
 import { TAB_IDS } from '../app';
@@ -29,7 +30,7 @@ const GROUPS: Record<string, { title: string; from?: 'andbible'; items: Item[] }
   ] },
   appearance: { title: 'Appearance', items: [
     { type: 'select', key: 'theme', title: 'Theme', options: [['light', 'Light'], ['sepia', 'Sepia'], ['dark', 'Dark'], ['black', 'Black (AMOLED)'], ['grey', 'Grey (e-ink, no colour)']] },
-    { type: 'select', key: 'accent', title: 'Accent colour', options: [...Object.entries(ACCENTS).map(([k, a]) => [k, a.name] as [string, string]), ['custom', 'My colour (colour wheel)']] },
+    { type: 'select', key: 'accent', title: 'Accent colour', options: ACCENT_CHOICES },
     { type: 'color', key: 'customAccent', title: 'Custom colour', summary: 'Pick any colour, or type a #hex code' },
     { type: 'color', key: 'customBackground', title: 'Background colour…', summary: 'Empty uses the theme\'s background' },
     { type: 'switch', key: 'gradient', title: 'Gradient on the top bar and tab bar' },
@@ -38,8 +39,9 @@ const GROUPS: Record<string, { title: string; from?: 'andbible'; items: Item[] }
     { type: 'select', key: 'gradientAngle', title: 'Direction', options: [['TOP_BOTTOM', 'Top to bottom'], ['LEFT_RIGHT', 'Left to right'], ['TL_BR', 'Diagonal ↘'], ['TR_BL', 'Diagonal ↙']] },
     { type: 'slider', key: 'cornerRadius', title: 'Card corners', min: 0, max: 28, unit: 'px' },
     { type: 'switch', key: 'compactHome', title: 'Compact cards' },
-    { type: 'switch', key: 'nightAuto', title: 'Automatic night mode (dark until 6 am)' },
-    { type: 'select', key: 'nightFrom', title: 'Night from', options: [['19', 'From 7 pm'], ['20', 'From 8 pm'], ['21', 'From 9 pm'], ['22', 'From 10 pm']] },
+    { type: 'switch', key: 'nightAuto', title: 'Automatic night mode', summary: 'Switches to Dark at night (not the Grey or Black themes)' },
+    { type: 'select', key: 'nightFrom', title: 'Night from', options: [['19', 'From 7 pm'], ['20', 'From 8 pm'], ['21', 'From 9 pm'], ['22', 'From 10 pm'], ['23', 'From 11 pm']] },
+    { type: 'select', key: 'nightTo', title: 'Night until', options: [['5', 'Until 5 am'], ['6', 'Until 6 am'], ['7', 'Until 7 am'], ['8', 'Until 8 am']] },
   ] },
   reading: { title: 'Reading options and eye comfort', items: [
     { type: 'select', key: 'fontFamily', title: 'Font', options: [['serif', 'Serif'], ['sans', 'Sans serif'], ['condensed', 'Condensed'], ['mono', 'Monospace']] },
@@ -430,12 +432,6 @@ function LanguageSettings() {
   );
 }
 
-async function sha256(text: string) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('katholiki:' + text));
-  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-export { sha256 };
-
 function PrivacySettings() {
   const s = useSettings();
   const [kind, setKind] = useState<'calculator' | 'notepad'>(s.disguise === 'notepad' ? 'notepad' : 'calculator');
@@ -443,10 +439,11 @@ function PrivacySettings() {
   const [b, setB] = useState('');
   const [err, setErr] = useState('');
   const save = async () => {
-    if (kind === 'calculator' && !/^\d{4,}$/.test(a)) return setErr('Use at least 4 digits.');
-    if (kind === 'notepad' && a.length < 4) return setErr('Use at least 4 characters.');
-    if (a !== b) return setErr('The two entries differ. Try again.');
-    setSettings({ disguise: kind, passcodeHash: await sha256(a) });
+    // Ld/j1;->onClick: compare first (trimmed, lower-case), then check length / digits.
+    if (normalise(a) !== normalise(b)) return setErr('The two entries differ. Try again.');
+    const bad = checkNewPasscode(a, kind === 'calculator');
+    if (bad) return setErr(bad);
+    setSettings({ disguise: kind, passcodeHash: await hashPasscode(a) });
     sessionStorage.setItem('katholiki.unlocked', '1');
     setA(''); setB(''); setErr('');
     toast(`Your new passcode is set. The app now appears as “${kind === 'notepad' ? 'Notes' : 'Calculator'}”.`);

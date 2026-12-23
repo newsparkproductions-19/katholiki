@@ -11,6 +11,7 @@ Public domain (The Unlicense). No ads, no tracking, no account — everything st
 - Every option from AndBible's settings (dictionaries, application behaviour, look & feel, text display, colours, e-ink, settings for the persecuted, features, progress & memorization, advanced), in their own groups under Settings.
 - Bookmarks, notes, compare, speak and memorize on any verse.
 - The build checks that the whole app stays under **20 MB** (currently about 9.8 MB).
+- Theme colours, verse and prayer of the day, Rosary days, upcoming feasts, Ember days, reading-plan catch-up and the disguise passcode now follow the original app's own code exactly. Each value and the routine it came from is listed in **MECHANICS.md**.
 
 ## Build
 

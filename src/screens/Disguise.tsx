@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { useSettings, useStored } from '../store';
-import { sha256 } from './Settings';
+import { verifyPasscode } from '../passcode';
 
 export function Disguise({ onUnlock }: { onUnlock: () => void }) {
   const s = useSettings();
@@ -16,7 +16,7 @@ function Calculator({ onUnlock }: { onUnlock: () => void }) {
     if (k === '⌫') { setExpr(expr.slice(0, -1)); return; }
     if (k === '=') {
       if (/^\d{4,}$/.test(expr)) {
-        if (s.disguise === 'calculator' && s.passcodeHash && (await sha256(expr)) === s.passcodeHash) return onUnlock();
+        if (s.disguise === 'calculator' && s.passcodeHash && (await verifyPasscode(expr, s.passcodeHash))) return onUnlock();
         if (s.disguise === 'none' && expr === s.calculatorPin) return onUnlock();
       }
       try {
@@ -58,7 +58,7 @@ function Notepad({ onUnlock }: { onUnlock: () => void }) {
   const [edit, setEdit] = useState<{ id: string; text: string } | null>(null);
   const search = async (e: Event) => {
     e.preventDefault();
-    if (q.length >= 4 && s.passcodeHash && (await sha256(q)) === s.passcodeHash) onUnlock();
+    if (q.trim().length >= 4 && s.passcodeHash && (await verifyPasscode(q, s.passcodeHash))) onUnlock();
   };
   if (edit)
     return (

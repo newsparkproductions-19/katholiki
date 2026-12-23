@@ -56,7 +56,7 @@ export function Welcome() {
           <div class="theme-grid" role="radiogroup" aria-label={t('chooseTheme')}>
             {Object.entries(THEMES).map(([id, th]) => (
               <button role="radio" aria-checked={s.theme === id} class={'theme-swatch' + (s.theme === id ? ' on' : '')} style={{ background: th.bg, color: th.text, borderColor: s.theme === id ? 'var(--accent)' : th.divider }} onClick={() => setSettings({ theme: id as any })}>
-                <span class="sw-bar" style={{ background: (ACCENTS[s.accent] || ACCENTS.marian)[th.dark ? 'dark' : 'light'] }} />
+                <span class="sw-bar" style={{ background: id === 'grey' ? '#000000' : (ACCENTS[s.accent] || ACCENTS.marian)[th.dark ? 'dark' : 'light'] }} />
                 <span class="sw-lines" style={{ background: th.muted }} />
                 <span class="sw-lines short" style={{ background: th.muted }} />
                 <span class="sw-name">{t(id)}</span>

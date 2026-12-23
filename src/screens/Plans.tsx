@@ -4,7 +4,7 @@ import { locale } from '../i18n';
 import { Card, Header, nav, Select, Sheet, Switch, toast, Tip, useHold } from '../ui';
 import { BOOK_BY_CODE, ORDER } from '../data/books';
 import { getCatalog, type Catalog } from '../data/loader';
-import { addDays, atNoon, ymd } from '../data/liturgy';
+import { addDays, atNoon, daysBetween, ymd } from '../data/liturgy';
 
 export type Plan = { id: string; name: string; start: string; days: number; restDays: number[]; schedule: { date: string; units: string[] }[]; done: string[]; reminder?: string };
 
@@ -80,7 +80,24 @@ export function unitsLabel(us: string[], cat?: Catalog | null): string {
   return parts.join('; ');
 }
 
-export function planToday(): { id: string; name: string; label: string; pct: number; behind: number } | null {
+const parseYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+const sortedDays = (p: Plan) => [...p.schedule].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+/**
+ * Plan position, as the original computes it (Ld/P1;->h "plan" card @00fc..0160):
+ * current day c = first plan day that still has unread readings; today = days since the start + 1.
+ * "N days behind" when c < today (N = today − c); "ahead of schedule" when c > today.
+ */
+export function planPosition(p: Plan, now = new Date()) {
+  const start = parseYmd(p.start);
+  const first = sortedDays(p).find((d) => d.units.some((u) => !p.done.includes(u)));
+  const todayIdx = daysBetween(start, now) + 1;
+  if (!first) return { finished: true, c: 0, todayIdx, behind: 0, ahead: false };
+  const c = daysBetween(start, parseYmd(first.date)) + 1;
+  return { finished: false, c, todayIdx, firstDate: first.date, behind: todayIdx >= 1 && c < todayIdx ? todayIdx - c : 0, ahead: todayIdx >= 1 && c > todayIdx };
+}
+
+export function planToday(): { id: string; name: string; label: string; pct: number; behind: number; ahead: boolean } | null {
   const plans = readStored<Plan[]>('plans', []);
   const cur = readStored<string>('currentPlan', '');
   const p = plans.find((x) => x.id === cur) || plans[0];
@@ -89,8 +106,36 @@ export function planToday(): { id: string; name: string; label: string; pct: num
   const day = p.schedule.find((d) => d.date === today);
   const all = p.schedule.flatMap((d) => d.units);
   const pct = all.length ? Math.round((p.done.length / all.length) * 100) : 0;
-  const behind = p.schedule.filter((d) => d.date < today && d.units.some((u) => !p.done.includes(u))).length;
-  return { id: p.id, name: p.name, label: day ? `Today: ${unitsLabel(day.units)}` : p.schedule[0]?.date > today ? `Starts ${p.schedule[0].date}` : 'Nothing to read today', pct, behind };
+  const pos = planPosition(p);
+  const label = pos.finished ? 'Finished. Thanks be to God!' : day ? `Today: ${unitsLabel(day.units)}` : p.schedule[0]?.date > today ? `Starts ${p.schedule[0].date}.` : 'Nothing to read today';
+  return { id: p.id, name: p.name, label, pct, behind: pos.behind, ahead: pos.ahead };
+}
+
+/**
+ * Catch up (Ld/b1;->h, KEEP_END_DATE / KEEP_DAILY_AMOUNT from Lb/J;):
+ *   from = max(c, today); keep end date → total = max(total, from);
+ *   keep daily amount → total = total + (from − c); never more than 7300 days.
+ *   Days before c stay as they are; everything from day c on is spread again over the
+ *   reading days from `from` to the new end (rest days skipped). If there are none, it all goes on `from`.
+ */
+export function catchUpPlan(plan: Plan, mode: 'KEEP_END_DATE' | 'KEEP_DAILY_AMOUNT', now = new Date()): Plan {
+  const pos = planPosition(plan, now);
+  if (pos.finished) return plan;
+  const sorted = sortedDays(plan);
+  const start = parseYmd(plan.start);
+  const total = daysBetween(start, parseYmd(sorted[sorted.length - 1].date)) + 1;
+  const from = Math.max(pos.c, pos.todayIdx);
+  const newTotal = Math.min(7300, mode === 'KEEP_END_DATE' ? Math.max(total, from) : from - pos.c + total);
+  const kept = sorted.filter((d) => d.date < pos.firstDate!);
+  const rest = sorted.filter((d) => d.date >= pos.firstDate!).flatMap((d) => d.units);
+  const dates: string[] = [];
+  for (let i = from; i <= newTotal; i++) {
+    const dt = addDays(start, i - 1);
+    if (!plan.restDays.includes(dt.getDay())) dates.push(ymd(dt));
+  }
+  if (!dates.length) dates.push(ymd(addDays(start, from - 1)));
+  const fresh = dates.map((date, i) => ({ date, units: rest.slice(Math.floor((i * rest.length) / dates.length), Math.floor(((i + 1) * rest.length) / dates.length)) }));
+  return { ...plan, days: kept.length + fresh.length, schedule: [...kept, ...fresh] };
 }
 
 function openUnit(u: string) {
@@ -210,7 +255,7 @@ function PlanDetail({ plan, cat, isCurrent, save, remove, makeCurrent }: { plan:
   const [menu, setMenu] = useState(false);
   const all = plan.schedule.flatMap((d) => d.units);
   const pct = all.length ? Math.round((plan.done.length / all.length) * 100) : 0;
-  const behind = plan.schedule.filter((d) => d.date < today && d.units.some((u) => !plan.done.includes(u))).length;
+  const behind = planPosition(plan).behind;
 
   const toggleDay = (d: { units: string[] }) => {
     const isDone = d.units.every((u) => plan.done.includes(u));
@@ -218,14 +263,7 @@ function PlanDetail({ plan, cat, isCurrent, save, remove, makeCurrent }: { plan:
   };
   const upTo = (date: string) => save({ ...plan, done: Array.from(new Set([...plan.done, ...plan.schedule.filter((d) => d.date <= date).flatMap((d) => d.units)])) });
   const catchUp = (mode: 'KEEP_END_DATE' | 'KEEP_DAILY_AMOUNT') => {
-    const past = plan.schedule.filter((d) => d.date < today);
-    const unread = all.filter((u) => !plan.done.includes(u) && !past.some((d) => d.units.includes(u) && plan.done.includes(u)));
-    const remaining = plan.schedule.filter((d) => d.date >= today).length || 1;
-    const perDay = Math.max(1, Math.round(all.length / plan.days));
-    const days = mode === 'KEEP_END_DATE' ? remaining : Math.ceil(unread.length / perDay);
-    const fresh = schedule(unread, new Date(), days, plan.restDays);
-    const kept = past.map((d) => ({ date: d.date, units: d.units.filter((u) => plan.done.includes(u)) }));
-    save({ ...plan, schedule: [...kept, ...fresh] });
+    save(catchUpPlan(plan, mode));
     toast('Spread the unread readings from today on.');
   };
   const exportIcs = () => {

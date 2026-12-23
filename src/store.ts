@@ -10,7 +10,7 @@ export const DEFAULTS = {
   // appearance
   theme: 'light' as 'light' | 'sepia' | 'dark' | 'black' | 'grey',
   accent: 'marian',
-  customAccent: '#1f4e8c',
+  customAccent: '#1e4f91', // Ld/b2;-><init> @01a5 default "accentColor"
   customBackground: '',
   gradient: false,
   gradientHeader: true,
@@ -19,19 +19,23 @@ export const DEFAULTS = {
   gradientCards: false,
   cornerRadius: 14,
   compactHome: false,
-  // tabs (0.2.0: new users start with four tabs)
-  tabOrder: ['today', 'readings', 'bible', 'pray', 'plans', 'books', 'meditate'] as string[],
+  // tabs — order from Lc/v;->l default "0,8,1,2,3,7,6,4,5" (Today, Daily readings, Bible, Plans, Pray,
+  // Books, Meditate, More, Settings). 0.2.0: new users start with four tabs, so Plans and Books are hidden too.
+  tabOrder: ['today', 'readings', 'bible', 'plans', 'pray', 'books', 'meditate'] as string[],
   hiddenTabs: ['plans', 'books', 'meditate'] as string[],
   startTab: 'today',
   tabPosition: 'bottom' as 'bottom' | 'top',
   tabLabels: true,
   // today tab
-  homeCards: ['season', 'verse', 'readings', 'prayer', 'rosary', 'angelus', 'plan', 'spiritual', 'fast'] as string[],
+  // Lc/K;-><clinit>: filled-new-array/range v0..v10 = readings, verse, plan, reflection, book, rosary,
+  // meditation, fasting, menu, season, prayer (Lc/v;->k uses it as the default "homeCards").
+  // Web keys: book → spiritual, fasting → fast; angelus is this build's extra card, kept after the Rosary.
+  homeCards: ['readings', 'verse', 'plan', 'spiritual', 'rosary', 'angelus', 'fast', 'season', 'prayer'] as string[],
   hiddenCards: [] as string[],
   dailyBook: 'imitation',
   // reading options
-  fontFamily: 'serif',
-  fontSize: 19,
+  fontFamily: 'serif', // Ld/b2;-><init> @0276 default "serif"
+  fontSize: 18, // Ld/b2;-><init> @02d1 default 18
   lineSpacing: 1.6,
   letterSpacing: 0,
   paragraphSpacing: 0.6,
@@ -50,7 +54,8 @@ export const DEFAULTS = {
   dimming: 0,
   brightness: 0,
   nightAuto: false,
-  nightFrom: 21,
+  nightFrom: 21, // hours; the original stores minutes and is off (-1) until set — Ld/b2;-><init> @000d
+  nightTo: 6, // Ld/b2;-><init> @003d default 360 minutes = 6:00
   // bibles
   bibleId: 'bsb',
   readingsBible: 'bsb',
