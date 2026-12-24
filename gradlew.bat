@@ -38,6 +38,18 @@ for %%i in ("%APP_HOME%") do set APP_HOME=%%~fi
 @rem Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
 set DEFAULT_JVM_OPTS="-Xmx64m" "-Xms64m"
 
+@rem Java on Windows connects to itself through a small socket file in the temp folder. When the
+@rem temp folder's path is very long (sandboxes, nested profiles) that file can't be made and Gradle
+@rem stops with "Unable to establish loopback connection". Put it in the short Public folder instead.
+@rem JAVA_TOOL_OPTIONS also reaches the Gradle daemon, the Kotlin daemon and the test workers.
+if defined PUBLIC if exist "%PUBLIC%\" (
+    if defined JAVA_TOOL_OPTIONS (
+        echo "%JAVA_TOOL_OPTIONS%" | findstr /c:"jdk.net.unixdomain.tmpdir" >NUL || set "JAVA_TOOL_OPTIONS=%JAVA_TOOL_OPTIONS% -Djdk.net.unixdomain.tmpdir=%PUBLIC%"
+    ) else (
+        set "JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=%PUBLIC%"
+    )
+)
+
 @rem Find java.exe
 if defined JAVA_HOME goto findJavaFromJavaHome
 
