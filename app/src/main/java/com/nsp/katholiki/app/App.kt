@@ -33,6 +33,8 @@ import java.util.Calendar
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        // before anything else writes a setting: tell 0.1.0 users (keep their tabs) from new users
+        runCatching { Settings(this).upgrade() }
         CrashLog.install(this)
         com.nsp.katholiki.data.Packs.ensureAllAsync(this)
         runCatching { Reminders.scheduleAll(this) }

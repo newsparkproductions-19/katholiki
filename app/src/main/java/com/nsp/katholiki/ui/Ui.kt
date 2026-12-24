@@ -41,7 +41,10 @@ data class Palette(
  * theme, accent, font and text-size choices.
  */
 class Ui(val ctx: Context, val settings: Settings) {
-    val p: Palette = palette(Ui.effectiveTheme(settings)).let { base ->
+    /** The word for [key] in the reader's menu language. */
+    fun t(key: String) = settings.t(key)
+
+    val p: Palette = palette(Ui.effectiveTheme(settings, systemDark(ctx))).let { base ->
         val bg = settings.customBackground
         if (bg != 0 && base.name != "grey") {
             val dark = luminance(bg) < 0.18
@@ -273,18 +276,18 @@ class Ui(val ctx: Context, val settings: Settings) {
         val accents = listOf("marian" to "Marian blue", "gold" to "Gold", "crimson" to "Crimson", "green" to "Green", "purple" to "Purple",
             "season" to "Liturgical season", "custom" to "My colour (colour wheel)")
 
-        /** The theme in use now: the chosen one, or dark during automatic night hours. */
-        fun effectiveTheme(s: Settings): String {
-            val from = s.nightFrom
-            if (from >= 0 && s.theme != "grey") {
-                val c = java.util.Calendar.getInstance()
-                val now = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE)
-                val to = s.nightTo
-                val night = if (from <= to) now in from until to else now >= from || now < to
-                if (night && s.theme != "black") return "dark"
-            }
-            return s.theme
+        /**
+         * The theme in use now: the chosen one, or Dark at night (manual night mode, the phone's
+         * dark setting, or the automatic hours), or Grey in black-and-white colour mode.
+         */
+        fun effectiveTheme(s: Settings, systemDark: Boolean = false): String {
+            val c = java.util.Calendar.getInstance()
+            val now = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE)
+            val night = com.nsp.katholiki.core.Reading.isNight(now, s.nightFrom, s.nightTo, s.nightMode, s.nightSystem, systemDark)
+            return com.nsp.katholiki.core.Reading.theme(s.theme, night, s.colorMode == "bw")
         }
+
+        fun systemDark(ctx: Context) = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
         fun blend(a: Int, b: Int, t: Float): Int = Color.rgb(
             (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
@@ -494,10 +497,10 @@ class Sections(private val ui: Ui, private val key: String, private val col: Lin
     private fun jump() {
         val titles = listOf("↑ Top") + entries.map { it.first }
         ui.dialog().setTitle("Go to section").setItems(titles.toTypedArray()) { _, i ->
-            if (i == 0) { scroll?.smoothScrollTo(0, 0); return@setItems }
+            if (i == 0) { if (ui.settings.disableAnimations) scroll?.scrollTo(0, 0) else scroll?.smoothScrollTo(0, 0); return@setItems }
             val (t, h, b) = entries[i - 1]
             b.visibility = View.VISIBLE; ((h as LinearLayout).getChildAt(1) as TextView).text = "▾"; state["$key/$t"] = true
-            h.post { scroll?.smoothScrollTo(0, h.top) }
+            h.post { if (ui.settings.disableAnimations) scroll?.scrollTo(0, h.top) else scroll?.smoothScrollTo(0, h.top) }
         }.show()
     }
 

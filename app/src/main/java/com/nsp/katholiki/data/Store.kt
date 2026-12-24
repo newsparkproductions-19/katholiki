@@ -9,7 +9,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.nsp.katholiki.core.Day
 import com.nsp.katholiki.core.Fasting
+import com.nsp.katholiki.core.I18n
+import com.nsp.katholiki.core.Mark
+import com.nsp.katholiki.core.Marks
 import com.nsp.katholiki.core.Plan
+import com.nsp.katholiki.core.Tabs
 import com.nsp.katholiki.core.ReadUnit
 import com.nsp.katholiki.core.Segment
 import com.nsp.katholiki.core.Stream
@@ -21,8 +25,23 @@ import java.io.File
 /** All of the reader's choices, kept in the app's private storage. Nothing leaves the phone. */
 val HOME_CARDS = listOf("readings", "verse", "plan", "reflection", "book", "rosary", "meditation", "fasting", "menu", "season", "prayer")
 
+/** Buttons offered when a verse is tapped (Settings → Look & feel → One-tap actions), in this order. */
+val VERSE_ACTIONS = listOf("bookmark", "bookmarkNote", "notes", "share", "compare", "speak", "memorize", "lookup")
+
 class Settings(context: Context) {
     val prefs: SharedPreferences = context.getSharedPreferences("katholiki", Context.MODE_PRIVATE)
+
+    /**
+     * Runs once when 0.2.0 first starts (see [Tabs.upgrade]): people updating from 0.1.0 keep their
+     * tabs and skip the welcome screen; new users get the 0.2.0 defaults.
+     */
+    fun upgrade() {
+        val patch = Tabs.upgrade(prefs.all.keys, prefs.getInt("settingsVersion", 0))
+        if (patch.isEmpty()) return
+        prefs.edit().apply {
+            patch.forEach { (k, v) -> when (v) { is Boolean -> putBoolean(k, v); is Int -> putInt(k, v); else -> putString(k, v.toString()) } }
+        }.commit()
+    }
 
     private fun str(key: String, def: String) = prefs.getString(key, def) ?: def
     private fun put(block: SharedPreferences.Editor.() -> Unit) = prefs.edit().apply(block).apply()
@@ -44,10 +63,11 @@ class Settings(context: Context) {
 
     // ---- tabs and home ----
     /** Tab ids in order; hidden tabs are listed in [hiddenTabs]. Settings can't be hidden. */
-    var tabOrder: List<Int> get() = str("tabOrder", "0,8,1,2,3,7,6,4,5").split(',').mapNotNull { it.toIntOrNull() }.filter { it in 0..8 }.let { l -> l + (0..8).filter { it !in l } }
+    var tabOrder: List<Int> get() = Tabs.parseOrder(str("tabOrder", Tabs.ORDER_STRING))
         set(v) = put { putString("tabOrder", v.joinToString(",")) }
-    var hiddenTabs: Set<Int> get() = str("hiddenTabs", "6").split(',').mapNotNull { it.toIntOrNull() }.filter { it != 5 }.toSet()
-        set(v) = put { putString("hiddenTabs", v.filter { it != 5 }.joinToString(",")) }
+    /** 0.2.0: new users start with four tabs. Settings and More can be hidden too: they are always under ⋮. */
+    var hiddenTabs: Set<Int> get() = Tabs.parseHidden(str("hiddenTabs", Tabs.HIDDEN_NEW_STRING))
+        set(v) = put { putString("hiddenTabs", v.joinToString(",")) }
     var startTab: Int get() = prefs.getInt("startTab", 0); set(v) = put { putInt("startTab", v) }
     /** Today cards in order; hidden ones in [hiddenCards]. */
     var homeCards: List<String> get() = str("homeCards", HOME_CARDS.joinToString(",")).split(',').filter { it in HOME_CARDS }.let { l -> l + HOME_CARDS.filter { it !in l } }
@@ -119,6 +139,74 @@ class Settings(context: Context) {
     var secureScreen: Boolean get() = prefs.getBoolean("secureScreen", false); set(v) = put { putBoolean("secureScreen", v) }
     var neutralNotifications: Boolean get() = prefs.getBoolean("neutralNotifications", false); set(v) = put { putBoolean("neutralNotifications", v) }
     var notes: String get() = str("notes", ""); set(v) = put { putString("notes", v) }
+
+    // ---- 0.2.0: welcome, language ----
+    var welcomeDone: Boolean get() = prefs.getBoolean("welcomeDone", false); set(v) = put { putBoolean("welcomeDone", v) }
+    var tourPending: Boolean get() = prefs.getBoolean("tourPending", false); set(v) = put { putBoolean("tourPending", v) }
+    var language: String get() = I18n.normalise(prefs.getString("language", "en")); set(v) = put { putString("language", I18n.normalise(v)) }
+    fun t(key: String) = I18n.t(language, key)
+
+    // ---- 0.2.0: application behaviour ----
+    var screenKeepOn: Boolean get() = prefs.getBoolean("screenKeepOn", false); set(v) = put { putBoolean("screenKeepOn", v) }
+    var navigateToVerse: Boolean get() = prefs.getBoolean("navigateToVerse", false); set(v) = put { putBoolean("navigateToVerse", v) }
+    var doubleTapFullscreen: Boolean get() = prefs.getBoolean("doubleTapFullscreen", true); set(v) = put { putBoolean("doubleTapFullscreen", v) }
+    var autoFullscreen: Boolean get() = prefs.getBoolean("autoFullscreen", false); set(v) = put { putBoolean("autoFullscreen", v) }
+    /** What tapping the Bible name in the Bible tab does: "menu" (choose a Bible) or "next" (next Bible; hold to choose). */
+    var bibleButtonAction: String get() = str("bibleButtonAction", "menu"); set(v) = put { putString("bibleButtonAction", v) }
+    var oneStepBookmarking: Boolean get() = prefs.getBoolean("oneStepBookmarking", false); set(v) = put { putBoolean("oneStepBookmarking", v) }
+    /** Swipe left / right on the Bible text: CHAPTER, PAGE or DISABLED. */
+    var swipeMode: String get() = str("swipeMode", "CHAPTER"); set(v) = put { putString("swipeMode", v) }
+    /** Manual night mode switch, and following the phone's dark setting. */
+    var nightMode: Boolean get() = prefs.getBoolean("nightMode", false); set(v) = put { putBoolean("nightMode", v) }
+    var nightSystem: Boolean get() = prefs.getBoolean("nightSystem", false); set(v) = put { putBoolean("nightSystem", v) }
+
+    // ---- 0.2.0: look & feel ----
+    var disableClickToEdit: Boolean get() = prefs.getBoolean("disableClickToEdit", false); set(v) = put { putBoolean("disableClickToEdit", v) }
+    var fontSizeMultiplier: Int get() = prefs.getInt("fontSizeMultiplier", 100); set(v) = put { putInt("fontSizeMultiplier", v.coerceIn(50, 300)) }
+    var hideStatusBar: Boolean get() = prefs.getBoolean("hideStatusBar", false); set(v) = put { putBoolean("hideStatusBar", v) }
+    var hideBibleBarFullscreen: Boolean get() = prefs.getBoolean("hideBibleBarFullscreen", true); set(v) = put { putBoolean("hideBibleBarFullscreen", v) }
+    var hideBibleMenuButton: Boolean get() = prefs.getBoolean("hideBibleMenuButton", false); set(v) = put { putBoolean("hideBibleMenuButton", v) }
+    var hideRefOverlay: Boolean get() = prefs.getBoolean("hideRefOverlay", false); set(v) = put { putBoolean("hideRefOverlay", v) }
+    var verseActions: List<String> get() = str("verseActions", VERSE_ACTIONS.joinToString(",")).split(',').filter { it in VERSE_ACTIONS }
+        set(v) = put { putString("verseActions", VERSE_ACTIONS.filter { it in v }.joinToString(",")) }
+
+    // ---- 0.2.0: text display ----
+    var maxTextWidth: Int get() = prefs.getInt("maxTextWidth", 0); set(v) = put { putInt("maxTextWidth", v.coerceIn(0, 1400)) }
+    var topMargin: Int get() = prefs.getInt("topMargin", 0); set(v) = put { putInt("topMargin", v.coerceIn(0, 120)) }
+    var hyphenation: Boolean get() = prefs.getBoolean("hyphenation", false); set(v) = put { putBoolean("hyphenation", v) }
+    var italicAdded: Boolean get() = prefs.getBoolean("italicAdded", true); set(v) = put { putBoolean("italicAdded", v) }
+    var readingProgress: Boolean get() = prefs.getBoolean("readingProgress", true); set(v) = put { putBoolean("readingProgress", v) }
+    var pageScrollAmount: Int get() = prefs.getInt("pageScrollAmount", 85); set(v) = put { putInt("pageScrollAmount", v.coerceIn(30, 100)) }
+    var pageButtons: Boolean get() = prefs.getBoolean("pageButtons", false); set(v) = put { putBoolean("pageButtons", v) }
+    var showBookmarks: Boolean get() = prefs.getBoolean("showBookmarks", true); set(v) = put { putBoolean("showBookmarks", v) }
+    var myNotesIcons: Boolean get() = prefs.getBoolean("myNotesIcons", true); set(v) = put { putBoolean("myNotesIcons", v) }
+    var hiddenLabels: Set<String> get() = prefs.getStringSet("hiddenLabels", emptySet()) ?: emptySet(); set(v) = put { putStringSet("hiddenLabels", v) }
+    var markAsReadButton: Boolean get() = prefs.getBoolean("markAsReadButton", true); set(v) = put { putBoolean("markAsReadButton", v) }
+    var autoTrackReading: Boolean get() = prefs.getBoolean("autoTrackReading", false); set(v) = put { putBoolean("autoTrackReading", v) }
+    var memorizationIndicators: Boolean get() = prefs.getBoolean("memorizationIndicators", true); set(v) = put { putBoolean("memorizationIndicators", v) }
+    /** Bible text and background colours for day and night (0 = from the theme). */
+    var textColorDay: Int get() = prefs.getInt("textColorDay", 0); set(v) = put { putInt("textColorDay", v) }
+    var bgColorDay: Int get() = prefs.getInt("bgColorDay", 0); set(v) = put { putInt("bgColorDay", v) }
+    var textColorNight: Int get() = prefs.getInt("textColorNight", 0); set(v) = put { putInt("textColorNight", v) }
+    var bgColorNight: Int get() = prefs.getInt("bgColorNight", 0); set(v) = put { putInt("bgColorNight", v) }
+
+    // ---- 0.2.0: e-ink, progress & memorization, dictionaries, advanced ----
+    /** "normal" or "bw" (black & white: the Grey theme everywhere). */
+    var colorMode: String get() = str("colorMode", "normal"); set(v) = put { putString("colorMode", v) }
+    var disableAnimations: Boolean get() = prefs.getBoolean("disableAnimations", false); set(v) = put { putBoolean("disableAnimations", v) }
+    var autoMarkMemorized: Boolean get() = prefs.getBoolean("autoMarkMemorized", true); set(v) = put { putBoolean("autoMarkMemorized", v) }
+    var memorizeFullWords: Boolean get() = prefs.getBoolean("memorizeFullWords", false); set(v) = put { putBoolean("memorizeFullWords", v) }
+    /** How untyped words show: light, dim or hidden. */
+    var memorizeVisibility: String get() = str("memorizeVisibility", "light"); set(v) = put { putString("memorizeVisibility", v) }
+    var memorizeHeatmap: Boolean get() = prefs.getBoolean("memorizeHeatmap", true); set(v) = put { putBoolean("memorizeHeatmap", v) }
+    var memorizeHideUsed: Boolean get() = prefs.getBoolean("memorizeHideUsed", false); set(v) = put { putBoolean("memorizeHideUsed", v) }
+    var memorizeIncludeRef: Boolean get() = prefs.getBoolean("memorizeIncludeRef", true); set(v) = put { putBoolean("memorizeIncludeRef", v) }
+    /** Library dictionaries used for "Look up a word" (empty = all installed dictionaries). */
+    var lookupDictionaries: Set<String> get() = prefs.getStringSet("lookupDictionaries", emptySet()) ?: emptySet(); set(v) = put { putStringSet("lookupDictionaries", v) }
+    var showErrorBox: Boolean get() = prefs.getBoolean("showErrorBox", false); set(v) = put { putBoolean("showErrorBox", v) }
+
+    /** Resets the given keys to their defaults. */
+    fun reset(keys: Collection<String>) = put { keys.forEach { remove(it) } }
 
     // reminders: "kind" -> minutes after midnight, or -1 when off
     fun reminder(kind: String): Int = prefs.getInt("rem_$kind", -1)
@@ -200,4 +288,26 @@ class PlanStore(context: Context) {
         val plan = Plan(o.getString("id"), o.getString("name"), Day.parse(o.getString("start"))!!, o.getInt("totalDays"), rest, streams, days)
         return Saved(plan, done, o.optString("description"), o.optInt("reminder", -1))
     }
+}
+
+/** Bookmarks, notes, memorized verses and chapters marked read (0.2.0), in small files in private storage. */
+class VerseStore(context: Context) {
+    private val marksFile = File(context.filesDir, "marks.tsv")
+    private val memorizedFile = File(context.filesDir, "memorized.txt")
+    private val readFile = File(context.filesDir, "read-chapters.txt")
+
+    private fun read(f: File) = runCatching { if (f.exists()) f.readText() else "" }.getOrDefault("")
+
+    var marks: Map<String, Mark>
+        get() = Marks.decode(read(marksFile))
+        set(v) = marksFile.writeText(Marks.encode(v.values))
+
+    var memorized: Set<String>
+        get() = Marks.decodeSet(read(memorizedFile))
+        set(v) = memorizedFile.writeText(Marks.encodeSet(v))
+
+    /** Chapters marked read, as "JHN.3". */
+    var readChapters: Set<String>
+        get() = Marks.decodeSet(read(readFile))
+        set(v) = readFile.writeText(Marks.encodeSet(v))
 }

@@ -29,38 +29,49 @@ class OutlineScreen(m: MainActivity, private val book: String, private val bookN
 }
 
 class SettingsScreen(m: MainActivity) : Screen(m) {
-    override val title = "Settings"
+    override val title get() = ui.t("settings")
     override val tab = 5
     override val tip = "settings"
     override fun build(): View {
         val col = ui.column()
         val sec = ui.sections("settings", col)
-        sec.add("Personalise").apply {
+        sec.add(ui.t("personalise")).apply {
+            addView(ui.item(ui.t("language"), com.nsp.katholiki.core.I18n.LANGUAGES.joinToString(", ") { it.name }) { m.push(LanguageScreen(m)) })
+            addView(ui.item(ui.t("personalise"), "Your name and the greeting") { m.push(SettingsGroupScreen(m, "personalise")) })
             addView(ui.item("Colours", "Theme, colour wheel, background, gradients") { m.push(ColoursScreen(m)) })
-            addView(ui.item("Tabs", "Order, show or hide, first tab, position (also: hold any tab)") { m.push(TabsScreen(m)) })
-            addView(ui.item("Today tab", "Choose and order the cards, greeting") { m.push(HomeScreenSettings(m)) })
-            addView(ui.item("Text and fonts", "Font, size, spacing") { m.push(AppearanceScreen(m)) })
-            addView(ui.item("Reading and eye comfort", "Margins, full screen, auto-scroll, warm light, dimming, night mode") { readingOptions(m, bible = true) })
+            addView(ui.item(ui.t("tabs"), "Order, show or hide, first tab, position (also: hold any tab)") { m.push(TabsScreen(m)) })
+            addView(ui.item(ui.t("todayTab"), "Choose and order the cards, greeting") { m.push(HomeScreenSettings(m)) })
+            addView(ui.item(ui.t("appearance"), "Theme, font, size, spacing") { m.push(AppearanceScreen(m)) })
+            addView(ui.item(ui.t("readingOptions"), "Margins, full screen, auto-scroll, warm light, dimming, night mode") { readingOptions(m, bible = true) })
             val positions = listOf("bottom" to "Bottom", "top" to "Top", "left" to "Side (left)", "right" to "Side (right)")
             addView(ui.choice("Tab bar", positions.map { it.second }, positions.indexOfFirst { it.first == settings.tabPosition }.coerceAtLeast(0)) {
                 settings.tabPosition = positions[it].first; m.restart()
             })
         }
         sec.add("Bibles and books").apply {
-            addView(ui.item("Bibles and languages", "Built-in Bibles and 12 languages to download") { m.push(BiblesScreen(m)) })
+            addView(ui.item(ui.t("biblesLanguages"), "Built-in Bibles and 12 languages to download") { m.push(BiblesScreen(m)) })
             addView(ui.item("Download more", "Every eBible.org Bible, CrossWire library, Escrivá") { m.push(DownloadsScreen(m)) })
             addView(ui.item("My library", "Everything you have added or downloaded") { m.push(LibraryScreen(m)) })
             val depths = listOf("Off", "Main sections", "Sections and parts", "Three levels", "Four levels", "Five levels", "All levels")
             addView(ui.choice("Book outline headings in the text", depths, settings.outlineDepth) { settings.outlineDepth = it })
         }
-        sec.add("Reminders and privacy").apply {
-            addView(ui.item("Reminders", "Verse of the day, plans, Rosary, Angelus, fast days") { m.push(RemindersScreen(m)) })
-            addView(ui.item("Privacy and disguise", "Hide the app as a calculator or notepad with a passcode") { m.push(PrivacyScreen(m)) })
+        sec.add(ui.t("pray")).apply {
+            addView(ui.item(ui.t("pray"), SettingsGroups.prayer.summary) { m.push(SettingsGroupScreen(m, "prayer")) })
+            addView(ui.item(ui.t("bookmarks") + " & " + ui.t("notes"), "Every bookmark and note on Bible verses") { m.push(MarksScreen(m)) })
         }
-        sec.add("Help").apply {
+        sec.add("Reminders and privacy").apply {
+            addView(ui.item(ui.t("reminders"), "Verse of the day, plans, Rosary, Angelus, fast days") { m.push(RemindersScreen(m)) })
+            addView(ui.item(ui.t("privacy"), "Hide the app as a calculator or notepad with a passcode") { m.push(PrivacyScreen(m)) })
+        }
+        sec.add(ui.t("fromAndBible")).apply {
+            SettingsGroups.study.forEach { g -> addView(ui.item(g.title(settings), g.summary) { m.push(SettingsGroupScreen(m, g.id)) }) }
+        }
+        sec.add(ui.t("help")).apply {
+            addView(ui.item(ui.t("storage"), "How much space KATHOLIKI uses") { m.push(StorageScreen(m)) })
+            addView(ui.item("Reset all settings", "Choices go back to their defaults; your plans, notes and bookmarks stay") { resetAllSettings(m) })
             addView(ui.item("Tutorials", "Tips on each page, the welcome tour, guides to every feature, welcome animation") { m.push(TutorialsScreen(m)) })
             addView(ui.item("Support and contact", "Questions, bug reports, ideas") { m.push(SupportScreen(m)) })
-            addView(ui.item("About KATHOLIKI", "Version ${BuildConfig.VERSION_NAME} · public domain, free for everyone") { m.push(AboutScreen(m)) })
+            addView(ui.item(ui.t("about") + " KATHOLIKI", "Version ${BuildConfig.VERSION_NAME} · public domain, free for everyone") { m.push(AboutScreen(m)) })
             addView(ui.item("Terms and conditions", "Public domain, privacy, licences of downloaded texts, disclaimers") { m.push(TermsScreen(m)) })
         }
         return sec.attach(ui.scroll(col))

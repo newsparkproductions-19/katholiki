@@ -33,18 +33,18 @@ class PrayScreen(m: MainActivity) : Screen(m) {
     override fun build(): View {
         val col = ui.column()
         val today = Day.today()
-        col.addView(ui.card(ui.heading("Digital Rosary"), ui.body("Pray the ${Liturgy.mysteriesFor(today).title} Mysteries today, bead by bead.")) {
+        col.addView(ui.card(ui.heading(ui.t("rosary")), ui.body("Pray the ${Liturgy.mysteriesFor(today).title} Mysteries today, bead by bead.")) {
             m.push(RosaryScreen(m, Liturgy.mysteriesFor(today)))
         })
         val all = Prayers.all + settings.customPrayers
         val favs = favourites(m)
         val groups = all.groupBy { it.group }
-        val names = listOf("All categories") + (if (favs.isNotEmpty()) listOf("★ Favourites") else emptyList()) + groups.keys
+        val names = listOf(ui.t("allCategories")) + (if (favs.isNotEmpty()) listOf(ui.t("favourites")) else emptyList()) + groups.keys
         if (category >= names.size) category = 0
         col.addView(ui.choice("Category", names, category) { category = it; m.refresh() })
-        val input = ui.input("Search prayers", query)
+        val input = ui.input(ui.t("searchPrayers"), query)
         col.addView(input)
-        col.addView(ui.button("Search", primary = false) { query = input.text.toString().trim(); m.refresh() })
+        col.addView(ui.button(ui.t("search"), primary = false) { query = input.text.toString().trim(); m.refresh() })
         col.addView(ui.sub("Tap a category to open it. Press and hold a prayer to add it to favourites, edit or share it."))
         fun row(p: Prayers.Prayer) = ui.item((if (p.id in favs) "★ " else "") + p.title) { m.push(PrayerScreen(m, p)) }.apply {
             setOnLongClickListener { prayerOptions(m, p); true }
@@ -55,8 +55,8 @@ class PrayScreen(m: MainActivity) : Screen(m) {
         }
         val chosen = names[category]
         val sec = ui.sections("prayers", col)
-        if (favs.isNotEmpty() && (category == 0 || chosen.startsWith("★"))) {
-            val b = sec.add("★ Favourites", open = true)
+        if (favs.isNotEmpty() && (category == 0 || chosen == ui.t("favourites"))) {
+            val b = sec.add(ui.t("favourites"), open = true)
             all.filter { it.id in favs }.forEach { b.addView(row(it)) }
         }
         groups.filter { category == 0 || it.key == chosen }.forEach { (group, list) ->
@@ -64,7 +64,7 @@ class PrayScreen(m: MainActivity) : Screen(m) {
             list.forEach { b.addView(row(it)) }
         }
         col.addView(ui.space())
-        col.addView(ui.button("Add a prayer", primary = false) { editPrayer(null) })
+        col.addView(ui.button(ui.t("addPrayer"), primary = false) { editPrayer(null) })
         return sec.attach(ui.scroll(col))
     }
 

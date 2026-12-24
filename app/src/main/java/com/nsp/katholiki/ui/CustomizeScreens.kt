@@ -11,27 +11,33 @@ import com.nsp.katholiki.data.HOME_CARDS
 
 /** Reorder, hide and choose the first tab. Opened from Settings or by holding any tab. */
 class TabsScreen(m: MainActivity) : Screen(m) {
-    override val title = "Tabs"
+    override val title get() = ui.t("tabs")
     override val tab = 5
     override fun build(): View {
         val col = ui.column()
-        col.addView(ui.sub("Use ▲ ▼ to reorder and the box to show or hide a tab. Hidden tabs move to the More tab. Settings always stays. Tip: press and hold any tab to come here."))
+        col.addView(ui.sub("Use ▲ ▼ to reorder and the box to show or hide a tab. Hidden tabs (and More and Settings) are always under ⋮ in the top bar. Tip: press and hold any tab to come here."))
         val order = settings.tabOrder.toMutableList()
         val hidden = settings.hiddenTabs
         order.forEachIndexed { pos, id ->
-            val (_, name) = MainActivity.TABS[id]
-            col.addView(reorderRow(ui, name, id !in hidden, canHide = id != 5,
-                onCheck = { show -> settings.hiddenTabs = if (show) settings.hiddenTabs - id else settings.hiddenTabs + id },
+            col.addView(reorderRow(ui, m.tabName(id), id !in hidden, canHide = true,
+                onCheck = { show ->
+                    val next = if (show) settings.hiddenTabs - id else settings.hiddenTabs + id
+                    if (com.nsp.katholiki.core.Tabs.ALL.all { it in next }) { ui.alert(ui.t("tabs"), "Keep at least one tab in the tab bar."); m.refresh() }
+                    else settings.hiddenTabs = next
+                },
                 onUp = if (pos > 0) ({ order.add(pos - 1, order.removeAt(pos)); settings.tabOrder = order; m.refresh() }) else null,
                 onDown = if (pos < order.size - 1) ({ order.add(pos + 1, order.removeAt(pos)); settings.tabOrder = order; m.refresh() }) else null))
         }
-        val visible = order.filter { it !in settings.hiddenTabs }
-        col.addView(ui.choice("Open the app on", visible.map { MainActivity.TABS[it].second }, visible.indexOf(settings.startTab).coerceAtLeast(0)) { settings.startTab = visible[it] })
+        val visible = com.nsp.katholiki.core.Tabs.visible(order, settings.hiddenTabs)
+        col.addView(ui.choice(ui.t("firstTab"), visible.map { m.tabName(it) }, visible.indexOf(settings.startTab).coerceAtLeast(0)) { settings.startTab = visible[it] })
         col.addView(ui.check("Show tab names", settings.tabLabels) { settings.tabLabels = it })
         val positions = listOf("bottom" to "Bottom", "top" to "Top", "left" to "Side (left)", "right" to "Side (right)")
         col.addView(ui.choice("Tab bar position", positions.map { it.second }, positions.indexOfFirst { it.first == settings.tabPosition }.coerceAtLeast(0)) { settings.tabPosition = positions[it].first })
         col.addView(ui.button("Apply") { m.restart() })
-        col.addView(ui.button("Reset tabs", primary = false) { settings.tabOrder = listOf(0, 8, 1, 2, 3, 7, 6, 4, 5); settings.hiddenTabs = setOf(6); settings.startTab = 0; m.restart() })
+        col.addView(ui.button(ui.t("resetTabs"), primary = false) {
+            settings.tabOrder = com.nsp.katholiki.core.Tabs.ORDER; settings.hiddenTabs = com.nsp.katholiki.core.Tabs.HIDDEN_NEW; settings.startTab = 0; m.restart()
+        })
+        col.addView(ui.sub("Reset gives the four starting tabs: ${com.nsp.katholiki.core.Tabs.visible(com.nsp.katholiki.core.Tabs.ORDER, com.nsp.katholiki.core.Tabs.HIDDEN_NEW).joinToString(", ") { m.tabName(it) }}."))
         return ui.scroll(col)
     }
 }

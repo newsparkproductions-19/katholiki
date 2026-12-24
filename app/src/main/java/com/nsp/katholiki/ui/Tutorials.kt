@@ -15,7 +15,7 @@ object Tutorials {
     val TIPS = listOf(
         Tip("today", "Your day at a glance", "The Today tab gathers the day's Mass readings, verse, reading plan, Rosary, spiritual reading, fasting and menu. Tap a card to open it. Hold any card (or tap “Customise this page”) to choose and order the cards."),
         Tip("readings", "Daily readings", "The Mass readings of any day, from the USCCB calendar, shown in your chosen Bible, with the daily Gospel reflection below. Use ‹ › or tap the date to move between days. Hold a reading to share it. “Read on USCCB” opens the official text."),
-        Tip("bible", "Reading the Bible", "The bar at the top stays put: tap the book, chapter or verse to jump, the Bible name to change translation, and ⋮ for commentaries, the book outline, search and more. Tap Aa (bottom right) for reading options and eye comfort; hold it for full screen."),
+        Tip("bible", "Reading the Bible", "The bar at the top stays put: tap the book, chapter or verse to jump, the Bible name to change translation, and ⋮ for commentaries, the book outline, search and more. Tap a verse to bookmark it, write a note, compare translations, hear it read aloud or memorize it. Tap Aa (bottom right) for reading options; hold it, or double-tap the text, for full screen."),
         Tip("plans", "Reading plans", "Plan to read the Bible, the Catechism or any book in any number of days, even several books side by side. Hold a plan for options: reminder time, rename, start date, duplicate, export or delete."),
         Tip("plan", "Inside a plan", "Use the Month dropdown, ‹ ›, Today, Next unread or Go to date to move around. Tick a day when you've read it; hold a day to mark everything up to it. If you fall behind, “Catch up” spreads the rest from today without changing your start date."),
         Tip("builder", "Making a plan", "Choose what to read, how many tracks to read side by side, how long, the start date (any date, past or future), rest days and a daily reminder. Then tap Create plan."),
@@ -27,7 +27,7 @@ object Tutorials {
         Tip("library", "My library", "Everything you've added or downloaded, by kind. Tap to open; hold for options such as rename, move, daily portion or reading plan."),
         Tip("downloads", "Downloading", "Bibles in about 1,300 languages, CrossWire's library and Escrivá's works. Everything is downloaded only when you tap, then works offline."),
         Tip("fasting", "Fasting", "Tick the fasts you keep each year, or start a fast (Daniel, Esther, 40 days or your own). Read the safety notes first: fasting is not for everyone."),
-        Tip("settings", "Settings", "Colours (with a colour wheel and gradients), tabs, the Today tab, reading options, Bibles, reminders, privacy, tutorials and help."),
+        Tip("settings", "Settings", "Language, colours (with a colour wheel and gradients), tabs, the Today tab, reading options, Bibles, prayer, reminders, privacy, study settings, storage and help."),
         Tip("privacy", "Privacy and disguise", "Make KATHOLIKI look like a calculator or notepad that opens only with your passcode. Write the passcode down somewhere safe."),
     )
 
@@ -56,7 +56,7 @@ object Tutorials {
     fun tour(m: MainActivity, onDone: () -> Unit = {}) {
         val pages = listOf(
             "Welcome to KATHOLIKI" to "A small, private companion for prayer and Scripture. Everything works offline, with no ads and no account.",
-            "Tabs" to "Today, Daily readings, Bible, Plans, Pray, Books, More and Settings. Hold any tab to reorder or hide tabs; hidden tabs move to More.",
+            m.ui.t("yourTabs") to m.ui.t("yourTabsIntro"),
             "Dropdowns and menus" to "Tinted boxes with ▾ open a list. ⋮ opens more options. Long pages have “Go to section” at the top, and their sections open and close.",
             "Hold for options" to "Hold a card, plan, day, prayer or book to see what else you can do with it.",
             "Make it yours" to "Settings has colours, a colour wheel and gradients, text size, eye comfort, reminders and a calculator or notepad disguise.",
@@ -86,7 +86,7 @@ class TutorialsScreen(m: MainActivity) : Screen(m) {
         col.addView(ui.input("Your name for the welcome (optional)", settings.userName).apply { addTextChangedListener(watch { settings.userName = it }) })
         col.addView(ui.buttons(
             ui.button("Show all tips again", primary = false) { settings.seenTips = emptySet(); settings.tutorials = true; ui.alert("Tips", "Tips will show again on each page.") },
-            ui.button("Take the tour") { Tutorials.tour(m) },
+            ui.button(ui.t("takeTour")) { Tutorials.tour(m) },
         ))
         val sec = ui.sections("tutorials", col)
         val body = sec.add("All guides")
@@ -95,7 +95,7 @@ class TutorialsScreen(m: MainActivity) : Screen(m) {
         listOf(
             "Where are my downloads?" to "In More → My library, sorted by kind. Bibles also appear in the Bible button; commentaries under ⋮ in the Bible.",
             "Do I need the internet?" to "No, except to download texts and to load each day's readings and reflection once.",
-            "How do I get my tabs back?" to "Open More → Hidden tabs and hold a tab, or go to Settings → Tabs.",
+            "How do I get my tabs back?" to "Tap ⋮ in the top bar: every hidden tab, More and Settings are there. To put a tab back in the tab bar, go to Settings → Tabs (or hold any tab).",
             "I forgot my disguise passcode." to "Clear the app's data in Android settings. This also deletes your plans and notes.",
             "Text too small or too bright?" to "Tap Aa while reading: text size, spacing, warm light, dimming and night mode.",
         ).forEach { (q, a) -> faq.addView(ui.item(q) { ui.alert(q, a) }) }

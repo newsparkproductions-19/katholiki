@@ -64,6 +64,8 @@ class MainActivity : Activity() {
     val bible: Bible by lazy { currentBible() }
     val commentaries: List<Commentary> by lazy { Commentary.bundled(this) + library.items().filter { it.isCommentary }.map { library.commentary(it) } }
     val plans: PlanStore by lazy { PlanStore(this) }
+    /** Bookmarks, notes, memorized verses and chapters read (0.2.0). */
+    val verses: com.nsp.katholiki.data.VerseStore by lazy { com.nsp.katholiki.data.VerseStore(this) }
     val library: Library by lazy { Library(this) }
 
     private val stack = ArrayList<Screen>()
@@ -84,19 +86,21 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = Settings(this)
+        settings.upgrade() // normally done in App; harmless when already done
         if (needsUnlock()) { openDisguise(); return }
+        appLocale = if (settings.language == "en") java.util.Locale.getDefault() else com.nsp.katholiki.core.I18n.locale(settings.language)
         ui = Ui(this, settings)
         setTheme(if (ui.p.dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
         if (settings.secureScreen || settings.disguise != "none") window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        window.statusBarColor = ui.p.bg
-        window.navigationBarColor = ui.p.surface
-        if (Build.VERSION.SDK_INT >= 23 && !ui.p.dark) {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-        }
+        if (settings.hideStatusBar) window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        if (settings.screenKeepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        systemBarColours()
+        // 0.2.0: new users first choose their language, theme and colour
+        if (!settings.welcomeDone) { showWelcome(); return }
         val frame = buildFrame()
         setContentView(frame)
         if (savedInstanceState == null && !intent.getBooleanExtra("restarted", false)) welcome(frame as FrameLayout)
+        if (settings.tourPending) { settings.tourPending = false; frame.post { Tutorials.tour(this) } }
         com.nsp.katholiki.app.CrashLog.take(this)?.let { report ->
             ui.dialog().setTitle("KATHOLIKI closed unexpectedly").setMessage("Would you like to email a short technical report to help fix it? You can read it before sending.")
                 .setPositiveButton("Send report") { _, _ -> sendReport(report) }.setNegativeButton("No thanks", null).show()
@@ -105,9 +109,78 @@ class MainActivity : Activity() {
         showTab(start)
     }
 
+    private fun systemBarColours() {
+        window.statusBarColor = ui.p.bg
+        window.navigationBarColor = ui.p.surface
+        if (Build.VERSION.SDK_INT >= 23) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (!ui.p.dark) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else 0
+        }
+    }
+
+    /** The welcome screen; choices show at once by rebuilding it with the new colours and words. */
+    private fun showWelcome(step: Int = 0) {
+        ui = Ui(this, settings)
+        systemBarColours()
+        setContentView(WelcomeView.build(this, step, onChange = { s -> showWelcome(s) }, onFinish = { finishWelcome() }))
+    }
+
+    private fun finishWelcome() {
+        settings.tabOrder = com.nsp.katholiki.core.Tabs.ORDER
+        settings.hiddenTabs = com.nsp.katholiki.core.Tabs.HIDDEN_NEW
+        settings.startTab = com.nsp.katholiki.core.Tabs.TODAY
+        settings.welcomeDone = true
+        settings.firstRunDone = true
+        settings.tourPending = settings.tutorials
+        restart()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         stack.lastOrNull()?.let { outState.putInt("tab", it.tab) }
+    }
+
+    // ---------------- speech (Android's own text-to-speech) ----------------
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingSpeech: String? = null
+    var speaking = false
+        private set
+
+    /** Reads [text] aloud with the phone's text-to-speech voice. */
+    fun speak(text: String) {
+        if (text.isBlank()) return
+        val engine = tts
+        if (engine == null) {
+            pendingSpeech = text
+            tts = android.speech.tts.TextToSpeech(applicationContext) { status ->
+                main.post {
+                    ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS
+                    if (!ttsReady) { tts = null; ui.alert("Speech not available", "This phone has no text-to-speech voice. You can install one in Android settings → Accessibility → Text-to-speech.") }
+                    else pendingSpeech?.let { pendingSpeech = null; speak(it) }
+                }
+            }
+            return
+        }
+        if (!ttsReady) { pendingSpeech = text; return }
+        engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(id: String?) { speaking = true }
+            override fun onDone(id: String?) { if (id == "last") speaking = false }
+            @Deprecated("old API") override fun onError(id: String?) { speaking = false }
+        })
+        val max = runCatching { android.speech.tts.TextToSpeech.getMaxSpeechInputLength() }.getOrDefault(4000).coerceAtMost(3000)
+        val parts = com.nsp.katholiki.core.Reading.speechChunks(text, max)
+        parts.forEachIndexed { i, p ->
+            engine.speak(p, if (i == 0) android.speech.tts.TextToSpeech.QUEUE_FLUSH else android.speech.tts.TextToSpeech.QUEUE_ADD, null, if (i == parts.size - 1) "last" else "p$i")
+        }
+        speaking = true
+    }
+
+    fun stopSpeaking() { pendingSpeech = null; tts?.stop(); speaking = false }
+
+    override fun onDestroy() {
+        tts?.shutdown(); tts = null
+        super.onDestroy()
     }
 
     private fun needsUnlock() = settings.disguise != "none" && settings.passcodeHash != null && !Disguise.unlocked
@@ -121,6 +194,8 @@ class MainActivity : Activity() {
         super.onResume()
         awaitingResult = false
         if (::ui.isInitialized && needsUnlock()) openDisguise()
+        // a theme following the phone's dark setting or the night hours may have changed while away
+        if (::ui.isInitialized && ::titleView.isInitialized && Ui.effectiveTheme(settings, Ui.systemDark(this)) != ui.p.name && settings.customBackground == 0) restart()
     }
 
     override fun onStop() {
@@ -146,9 +221,17 @@ class MainActivity : Activity() {
         }
         titleView = ui.text("", 20f, barText, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         actionView = ui.text("", 15f, if (settings.gradient && ui.p.name != "grey") barText else ui.p.accent, bold = true).apply { setPadding(ui.dp(12), ui.dp(6), ui.dp(4), ui.dp(6)) }
+        // 0.2.0: ⋮ opens hidden tabs, More and Settings from every page
+        menuView = ui.text("⋮", 22f, barText, bold = true).apply {
+            setPadding(ui.dp(10), ui.dp(2), ui.dp(6), ui.dp(4)); contentDescription = ui.t("more")
+            // inside a book, plan or reader the page's own ⋮ opens directly, as in 0.1.0
+            setOnClickListener { stack.takeIf { it.size > 1 }?.last()?.action?.takeIf { it.first == "⋮" }?.second?.invoke() ?: appMenu() }
+            setOnLongClickListener { appMenu(); true }
+        }
         bar.addView(backView)
         bar.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = ui.dp(4) })
         bar.addView(actionView)
+        bar.addView(menuView)
         content = FrameLayout(this)
 
         val nav = LinearLayout(this).apply {
@@ -157,8 +240,9 @@ class MainActivity : Activity() {
             if (side) gravity = Gravity.CENTER_VERTICAL
         }
         tabViews.clear()
-        settings.tabOrder.filter { it !in settings.hiddenTabs && it in TABS.indices }.forEach { i ->
-            val (icon, label) = TABS[i]
+        com.nsp.katholiki.core.Tabs.visible(settings.tabOrder, settings.hiddenTabs).forEach { i ->
+            val icon = TABS[i].first
+            val label = tabName(i)
             val t = TextView(this).apply {
                 text = if (settings.tabLabels) label else ""; gravity = Gravity.CENTER; textSize = 11f; maxLines = 2
                 setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0)
@@ -218,13 +302,40 @@ class MainActivity : Activity() {
         return frame
     }
 
+    /** A tab's name in the menu language. */
+    fun tabName(i: Int) = ui.t(com.nsp.katholiki.core.Tabs.KEYS.getOrElse(i) { "today" })
+
+    private lateinit var menuView: TextView
+
+    /**
+     * The ⋮ menu in the top bar (on a tab's first page; hold ⋮ anywhere): this page's own options
+     * (if it has a ⋮), then every tab that is not in the tab bar (with More and Settings), then
+     * shortcuts to tabs, bookmarks and help.
+     */
+    fun appMenu() {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        stack.lastOrNull()?.action?.takeIf { it.first == "⋮" }?.let { a -> items += "${titleView.text} …" to a.second }
+        val visible = com.nsp.katholiki.core.Tabs.visible(settings.tabOrder, settings.hiddenTabs)
+        settings.tabOrder.filter { it !in visible }.forEach { id -> items += tabName(id) to { showTab(id) } }
+        items += "${ui.t("tabs")} …" to { push(TabsScreen(this)) }
+        items += ui.t("bookmarks") + " & " + ui.t("notes") to { push(MarksScreen(this)) }
+        items += ui.t("help") to { push(TutorialsScreen(this)) }
+        ui.dialog().setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+    }
+
+    /** Full screen while reading, changed for now by a double-tap or by scrolling (null = the setting). */
+    var fullscreenOverride: Boolean? = null
+    val readingFullscreenNow: Boolean get() = fullscreenOverride ?: settings.readingFullscreen
+
     fun showTab(i: Int) {
+        fullscreenOverride = null
         stack.lastOrNull()?.onLeave()
         stack.clear()
         push(when (i) { 1 -> BibleScreen(this); 2 -> PlansScreen(this); 3 -> PrayScreen(this); 4 -> MoreScreen(this); 5 -> SettingsScreen(this); 6 -> MeditationsScreen(this); 7 -> BooksScreen(this); 8 -> ReadingsScreen(this); else -> TodayScreen(this) })
     }
 
     fun push(screen: Screen) {
+        fullscreenOverride = null
         stack.lastOrNull()?.onLeave()
         stack.add(screen)
         render()
@@ -262,18 +373,24 @@ class MainActivity : Activity() {
         val sv = readerScroll
         if (settings.volumeKeysScroll && sv != null && stack.lastOrNull()?.reading == true &&
             (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP)) {
-            val page = (sv.height * 0.85f).toInt()
-            sv.smoothScrollBy(0, if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) page else -page)
+            pageScroll(sv, keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)
             return true
         }
         return super.onKeyDown(keyCode, event)
     }
 
+    /** Scrolls a reading page by the chosen page scroll amount (no animation when animations are off). */
+    fun pageScroll(sv: android.widget.ScrollView, down: Boolean) {
+        val page = com.nsp.katholiki.core.Reading.pageStep(sv.height, settings.pageScrollAmount)
+        if (settings.disableAnimations) sv.scrollBy(0, if (down) page else -page) else sv.smoothScrollBy(0, if (down) page else -page)
+    }
+
     private fun render() {
         val s = stack.last()
-        titleView.text = s.title
+        // a tab's first page is titled with the tab's name in the menu language (the Bible shows the book)
+        titleView.text = if (stack.size == 1 && s.tab != com.nsp.katholiki.core.Tabs.BIBLE && s.tab in TABS.indices) tabName(s.tab) else s.title
         backView.visibility = if (stack.size > 1) View.VISIBLE else View.GONE
-        val a = s.action
+        val a = s.action?.takeIf { it.first != "⋮" } // a page's own ⋮ is merged into the top bar's ⋮ menu
         actionView.text = a?.first ?: ""
         actionView.setOnClickListener { a?.second?.invoke() }
         val keepY = if (s === lastShown) readerScroll?.scrollY ?: (content.getChildAt(0) as? android.widget.ScrollView)?.scrollY else null
@@ -291,8 +408,8 @@ class MainActivity : Activity() {
             addView(banner)
             addView(built, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         })
-        setReadingFullscreen(s.reading && settings.readingFullscreen)
-        if (s.reading && settings.readingKeepAwake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setReadingFullscreen(s.reading && readingFullscreenNow)
+        if (settings.screenKeepOn || (s.reading && settings.readingKeepAwake)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else if (s !is RosaryScreen) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (s.reading) startAutoScroll()
         keepY?.let { y -> (readerScroll ?: content.getChildAt(0) as? android.widget.ScrollView)?.let { sv -> sv.post { sv.scrollTo(0, y) } } }
@@ -307,6 +424,8 @@ class MainActivity : Activity() {
 
     @Deprecated("Activity back handling for all API levels")
     override fun onBackPressed() {
+        if (stack.isEmpty()) { @Suppress("DEPRECATION") super.onBackPressed(); return } // welcome screen
+        if (fullscreenOverride == true || (stack.last().reading && readingFullscreenNow)) { fullscreenOverride = false; render(); return }
         if (stack.size > 1) {
             stack.removeAt(stack.size - 1).onLeave()
             render()
@@ -321,6 +440,10 @@ class MainActivity : Activity() {
     private fun errorView(s: Screen, e: Exception): View = ui.column().apply {
         addView(ui.title("Something went wrong"))
         addView(ui.body("This page could not be shown (${e.javaClass.simpleName}). The rest of KATHOLIKI still works."))
+        // Settings → Advanced → Show error box: the technical details, for developers
+        if (settings.showErrorBox) addView(ui.text(android.util.Log.getStackTraceString(e).take(4000), 11f, ui.p.sub).apply {
+            typeface = android.graphics.Typeface.MONOSPACE; setTextIsSelectable(true); setPadding(0, ui.dp(8), 0, ui.dp(8))
+        })
         addView(ui.buttons(
             ui.button("Go back") { onBackPressed() },
             ui.button("Send a report", primary = false) { sendReport(com.nsp.katholiki.app.CrashLog.take(this@MainActivity) ?: e.toString()) },
@@ -341,7 +464,7 @@ class MainActivity : Activity() {
     private fun welcome(frame: FrameLayout) {
         val first = !settings.firstRunDone
         val systemAnimations = runCatching { android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f)
-        val animate = settings.welcomeAnimation && systemAnimations > 0f && settings.disguise == "none"
+        val animate = settings.welcomeAnimation && !settings.disableAnimations && systemAnimations > 0f && settings.disguise == "none"
         fun afterWelcome() {
             if (first) {
                 settings.firstRunDone = true
@@ -357,9 +480,9 @@ class MainActivity : Activity() {
         val onColor = if (settings.gradient && ui.p.name != "grey") ui.onBar(ui.p.text) else ui.p.accent
         val cross = ui.text("✝", 72f, onColor).apply { gravity = Gravity.CENTER; alpha = 0f; scaleX = 0.6f; scaleY = 0.6f }
         val name = settings.userName
-        val hello = ui.text(if (first) "Welcome to KATHOLIKI" else if (name.isNotEmpty()) "Peace be with you, $name" else "Peace be with you",
+        val hello = ui.text(if (first) ui.t("welcome") else if (name.isNotEmpty()) "${ui.t("peace")}, $name" else ui.t("peace"),
             22f, if (onColor == ui.p.accent) ui.p.text else onColor, bold = true).apply { gravity = Gravity.CENTER; alpha = 0f; translationY = ui.dp(16).toFloat() }
-        val sub = ui.text(if (first) "Prayer · Scripture · Peace" else formatDay(com.nsp.katholiki.core.Day.today()), 14f,
+        val sub = ui.text(if (first) ui.t("tagline") else formatDay(com.nsp.katholiki.core.Day.today()), 14f,
             if (onColor == ui.p.accent) ui.p.sub else onColor).apply { gravity = Gravity.CENTER; alpha = 0f }
         overlay.addView(cross); overlay.addView(hello); overlay.addView(sub)
         frame.addView(overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -465,6 +588,6 @@ class MainActivity : Activity() {
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
-        intent?.getIntExtra("tab", -1)?.takeIf { it in TABS.indices && ::ui.isInitialized && savedInstanceState == null }?.let { showTab(it) }
+        intent?.getIntExtra("tab", -1)?.takeIf { it in TABS.indices && ::ui.isInitialized && ::titleView.isInitialized && savedInstanceState == null }?.let { showTab(it) }
     }
 }

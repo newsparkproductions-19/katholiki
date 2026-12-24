@@ -1,7 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (versionCode 2)
 
+- **Welcome screen for new users**: choose the menu language (English, Kiswahili, Español, Français, Italiano, Português), the theme (Light, Sepia, Dark, Black, Grey) and the accent colour, and see your starting tabs. The first-run tour follows if tips are on.
+- **Menus in six languages**: tab names, page titles, the welcome screen, the Settings menu, Today cards, prayer search and common buttons follow the chosen language (Settings → Language). Dates follow it too. Prayers, Bibles and longer help texts stay in English.
+- **Four starting tabs** for new users: Today, Daily readings, Bible and Pray. Plans, Books, Meditate, More and Settings are under the new **⋮ menu in the top bar** on every page, and any tab can be shown again in Settings → Tabs. Settings and More can now be hidden too. People updating from 0.1.0 keep their own tabs and settings and do not see the welcome screen.
+- **54 more traditional prayers** in public-domain wording, in their categories (Basic, Marian, Litanies, Morning and evening, Holy Spirit, Eucharist and Mass, Sacred Heart, Saints, Chaplets and novenas, For the dead, For the sick, Family and life, Peace and the world, Latin prayers). None repeats a prayer the app already had; the prayer of the day still turns through the 0.1.0 prayers.
+- **Tap any verse** in the Bible to bookmark it (with an optional label), bookmark it with a note, write your own note, share it, copy it, **compare** it in every Bible on the phone, have it **read aloud** with Android's text-to-speech, **memorize** it (type the first letters or whole words, or a word scramble), or look up one of its words in a downloaded dictionary. "Speak this chapter" is in the Bible menu.
+- **Bookmarks & notes** page (Bible menu, the top bar's ⋮ and Settings → Pray), in Bible order, with filters. Bookmarks and notes belong to the verse, so they show in every Bible.
+- **Reading progress**: chapter and percent of the book, a "Mark as read" button at the end of each chapter (or automatic marking), ✓ on read chapters in the chapter list, and ✓ on memorized verses.
+- **New settings groups**: Language, Personalise, Prayer and Storage, plus Study settings: Dictionaries, Application behaviour (navigate to verse, keep screen on, double-tap and scroll-down full screen, Bible button, one-step bookmarking, swipe for chapter or page, volume keys, night mode manual / automatic / phone setting), Look & feel (language, notes click-to-edit, Bible text size, hide status bar, full-screen bar and reference options, verse buttons), Text display (added-word italics, top space, text width, hyphenation on Android 6+, page scroll amount, page buttons, reading progress, bookmark and note marks, hidden labels, read and memorized marks), Colour settings (Bible text and background for day and night), E-ink (black & white mode, no animations), Settings for the persecuted, Progress & memorization and Advanced (error details). Each group has "Reset this page", and Settings has "Reset all settings" (plans, notes, bookmarks, prayers, reminders and the disguise stay).
+- The Bible text is no longer long-press selectable: tap a verse and choose Copy, or use "Copy this chapter".
 - KATHOLIKI now has its own repository: https://github.com/newsparkproductions-19/katholiki. "Report a problem on GitHub" opens its Issues page.
 
 ## 0.1.0 (versionCode 1)

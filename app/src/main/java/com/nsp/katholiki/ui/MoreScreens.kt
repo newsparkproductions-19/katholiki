@@ -44,7 +44,7 @@ class MoreScreen(m: MainActivity) : Screen(m) {
         val hidden = settings.tabOrder.filter { it in settings.hiddenTabs && it != 4 && it != 5 }
         if (hidden.isNotEmpty()) sec.add("Hidden tabs").apply {
             hidden.forEach { id ->
-                val name = MainActivity.TABS[id].second
+                val name = m.tabName(id)
                 addView(ui.item(name, "Tab is hidden · hold to show it in the tab bar") { m.showTab(id) }.apply {
                     setOnLongClickListener { settings.hiddenTabs = settings.hiddenTabs - id; m.restart(); true }
                 })

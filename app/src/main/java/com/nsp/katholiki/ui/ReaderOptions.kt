@@ -25,17 +25,30 @@ fun readerFrame(m: MainActivity, sv: ScrollView, bible: Boolean = false): View {
     val f = FrameLayout(m)
     f.addView(sv)
     val ui = m.ui
-    val chip = ui.text(if (m.settings.readingFullscreen) "⤡" else "Aa", 15f, ui.p.onAccent, bold = true).apply {
+    val chip = ui.text(if (m.readingFullscreenNow) "⤡" else "Aa", 15f, ui.p.onAccent, bold = true).apply {
         background = ui.rounded(Ui.withAlpha(ui.p.accent, 200), 20)
         gravity = Gravity.CENTER
         setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6))
         contentDescription = "Reading options"
-        setOnClickListener { readingOptions(m, bible) }
-        setOnLongClickListener { m.settings.readingFullscreen = !m.settings.readingFullscreen; m.refresh(); true }
+        // in a full screen turned on for now (double-tap or scrolling), a tap brings the bars back
+        setOnClickListener { if (m.fullscreenOverride == true) { m.fullscreenOverride = false; m.refresh() } else readingOptions(m, bible) }
+        setOnLongClickListener { m.fullscreenOverride = null; m.settings.readingFullscreen = !m.settings.readingFullscreen; m.refresh(); true }
     }
     f.addView(chip, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
         setMargins(0, 0, ui.dp(14), ui.dp(14))
     })
+    // Settings → Text display → Page scroll buttons
+    if (m.settings.pageButtons) {
+        val pager = LinearLayout(m).apply { orientation = LinearLayout.VERTICAL }
+        listOf("▲" to false, "▼" to true).forEach { (label, down) ->
+            pager.addView(ui.text(label, 16f, ui.p.onAccent, bold = true).apply {
+                background = ui.rounded(Ui.withAlpha(ui.p.accent, 150), 18); gravity = Gravity.CENTER
+                setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10)); contentDescription = if (down) "Page down" else "Page up"
+                setOnClickListener { m.pageScroll(sv, down) }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, ui.dp(4), 0, ui.dp(4)) })
+        }
+        f.addView(pager, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END).apply { setMargins(0, 0, ui.dp(8), 0) })
+    }
     return f
 }
 

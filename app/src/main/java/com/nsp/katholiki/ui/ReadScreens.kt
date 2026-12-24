@@ -26,9 +26,12 @@ import com.nsp.katholiki.data.Verses
 import java.text.DateFormat
 import java.util.Calendar
 
+/** Locale for dates: follows the menu language (set by MainActivity). */
+var appLocale: java.util.Locale = java.util.Locale.getDefault()
+
 fun formatDay(day: Day, style: Int = DateFormat.FULL): String {
     val c = Calendar.getInstance().apply { clear(); set(day.year, day.month - 1, day.dayOfMonth) }
-    return DateFormat.getDateInstance(style).format(c.time)
+    return DateFormat.getDateInstance(style, appLocale).format(c.time)
 }
 
 /** Today: the verse of the day, today's plan readings, the Rosary mysteries, fasting and the day's menu. */
@@ -59,7 +62,7 @@ class TodayScreen(m: MainActivity) : Screen(m) {
             if (settings.compactHome) card.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6))
             col.addView(card)
         }
-        col.addView(ui.text("Customise this page", ui.textSp - 3, ui.p.accent).apply {
+        col.addView(ui.text(ui.t("customise"), ui.textSp - 3, ui.p.accent).apply {
             setPadding(0, ui.dp(8), 0, ui.dp(8)); setOnClickListener { m.push(HomeScreenSettings(m)) }
         })
         return ui.scroll(col)
@@ -69,25 +72,25 @@ class TodayScreen(m: MainActivity) : Screen(m) {
         "readings" -> {
             val d = com.nsp.katholiki.data.Readings.cached(m, today)
             if (d == null) prefetch(today)
-            ui.card(ui.heading("Daily Mass readings"), ui.body(d?.title ?: "Tap to open today's readings."),
+            ui.card(ui.heading(ui.t("massReadings")), ui.body(d?.title ?: "Tap to open today's readings."),
                 ui.sub(d?.readings?.joinToString("\n") { "${it.name}: ${it.citation}" } ?: "Needs internet the first time each day.")) { m.showTab(8) }
         }
         "reflection" -> {
             val r = runCatching { java.io.File(m.filesDir, "readings/reflections.xml").takeIf { it.exists() }?.readText()?.let { com.nsp.katholiki.data.Readings.parseFeed(it) } }.getOrNull()
                 ?.let { com.nsp.katholiki.data.Readings.reflectionFor(it, today) }
-            ui.card(ui.heading("Daily reflection"), ui.body(r?.title ?: "Today's Gospel reflection"), ui.sub("catholic-daily-reflections.com")) { m.showTab(8) }
+            ui.card(ui.heading(ui.t("reflection")), ui.body(r?.title ?: "Today's Gospel reflection"), ui.sub("catholic-daily-reflections.com")) { m.showTab(8) }
         }
         "book" -> todaysBookReading(m)?.let { (item, i, t) ->
-            ui.card(ui.heading("Spiritual reading for today"), ui.body(t), ui.sub(item.title)) { openPortion(m, item, i) }
+            ui.card(ui.heading(ui.t("spiritual")), ui.body(t), ui.sub(item.title)) { openPortion(m, item, i) }
         }
         "verse" -> Verses.referenceFor(today).let { ref ->
             Ref.parse(ref)?.let { r ->
                 val text = m.bible.passage(r.book, r.chapter, r.verseFrom, r.verseTo).ifEmpty { Bible.bundled(m).passage(r.book, r.chapter, r.verseFrom, r.verseTo) }
-                ui.card(ui.heading("Verse of the day"), ui.body("“$text”"), ui.sub("— $ref")) { m.push(BibleScreen(m, r.book, r.chapter, r.verseFrom)) }
+                ui.card(ui.heading(ui.t("verseOfDay")), ui.body("“$text”"), ui.sub("— $ref")) { m.push(BibleScreen(m, r.book, r.chapter, r.verseFrom)) }
             }
         }
         "plan" -> planCard(today)
-        "rosary" -> Liturgy.mysteriesFor(today).let { set -> ui.card(ui.heading("Holy Rosary"), ui.body("Today: the ${set.title} Mysteries")) { m.push(RosaryScreen(m, set)) } }
+        "rosary" -> Liturgy.mysteriesFor(today).let { set -> ui.card(ui.heading(ui.t("rosary")), ui.body("Today: the ${set.title} Mysteries")) { m.push(RosaryScreen(m, set)) } }
         "meditation" -> todaysMeditation(m)?.let { (item, i, t) -> ui.card(ui.heading("Meditation for today"), ui.body(t), ui.sub(item.title)) { m.push(SectionScreen(m, item, i)) } }
             ?: ui.card(ui.heading("Meditations"), ui.body("Download a book by St Josemaría Escrivá or add your own for a daily meditation.")) { m.push(MeditationsScreen(m)) }
         "fasting" -> {
@@ -115,9 +118,9 @@ class TodayScreen(m: MainActivity) : Screen(m) {
                 "$n: ${formatDay(d, DateFormat.MEDIUM)}${if (days == 0) " (today)" else " (in $days days)"}"
             }))
         }
-        "prayer" -> com.nsp.katholiki.data.Prayers.all.let { all ->
+        "prayer" -> com.nsp.katholiki.data.Prayers.daily.let { all ->
             val p = all[(today.epochDay % all.size).toInt().let { if (it < 0) it + all.size else it }]
-            ui.card(ui.heading("A prayer for today · ${p.title}"), ui.body(p.text.lineSequence().take(6).joinToString("\n") + if (p.text.lines().size > 6) "…" else "")) { m.push(PrayerScreen(m, p)) }
+            ui.card(ui.heading("${ui.t("prayerToday")} · ${p.title}"), ui.body(p.text.lineSequence().take(6).joinToString("\n") + if (p.text.lines().size > 6) "…" else "")) { m.push(PrayerScreen(m, p)) }
         }
         else -> null
     }
@@ -132,9 +135,9 @@ class TodayScreen(m: MainActivity) : Screen(m) {
 
     private fun planCard(today: Day): View {
         val saved = settings.currentPlan?.let { m.plans.load(it) }
-            ?: return ui.card(ui.heading("Reading plan"), ui.body("Make your own plan for the Bible, the Catechism or any book you add."), ui.button("Create a plan") { m.push(PlanBuilderScreen(m)) })
+            ?: return ui.card(ui.heading(ui.t("readingPlan")), ui.body("Make your own plan for the Bible, the Catechism or any book you add."), ui.button("Create a plan") { m.push(PlanBuilderScreen(m)) })
         val day = saved.firstUnread
-        val card = ui.card(ui.heading("Reading plan · ${saved.plan.name}"))
+        val card = ui.card(ui.heading("${ui.t("readingPlan")} · ${saved.plan.name}"))
         if (day == null) { card.addView(ui.body("Finished. Thanks be to God!")); return card }
         val due = saved.plan.planDayOf(today)
         if (due < 1) { card.addView(ui.body("Starts ${formatDay(saved.plan.start, DateFormat.MEDIUM)}.")) }
@@ -213,6 +216,8 @@ class BibleScreen(
         chapter = chapter.coerceIn(info.firstChapter, info.lastChapter)
         settings.lastBook = book; settings.lastChapter = chapter
         val col = readerColumn(m)
+        col.setPadding(col.paddingLeft, col.paddingTop + ui.dp(settings.topMargin), col.paddingRight, col.paddingBottom)
+        val chapterKey = com.nsp.katholiki.core.Marks.chapterKey(book, chapter)
         // the navigation bar stays on top while the text scrolls
         val nav = ui.row().apply {
             setPadding(ui.dp(6), ui.dp(2), ui.dp(4), ui.dp(2)); setBackgroundColor(ui.p.surface)
@@ -223,24 +228,102 @@ class BibleScreen(
             chip("${info.name} ▾", 1.4f) { pickBook() }
             chip("Ch $chapter ▾", 0f) { pickChapter(info) }
             chip("v ▾", 0f) { pickVerse(info) }
-            chip(bibleShort(bible.name) + " ▾", 1f) { pickBible() }
-            chip("⋮", 0f) { bibleMenu() }
+            // Settings → Application behaviour → Action for the Bible button
+            chip(bibleShort(bible.name) + " ▾", 1f) { if (settings.bibleButtonAction == "next") nextBible() else pickBible() }.apply {
+                setOnLongClickListener { if (settings.bibleButtonAction == "next") pickBible() else bibleMenu(); true }
+            }
+            if (!settings.hideBibleMenuButton) chip("⋮", 0f) { bibleMenu() }
+        }
+        val read = chapterKey in m.verses.readChapters
+        if (settings.readingProgress) {
+            val pct = com.nsp.katholiki.core.Progress.percent(info.firstChapter, info.verses, chapter)
+            col.addView(ui.sub("${ui.t("chapter")} $chapter / ${info.lastChapter} · $pct%" + if (read) " · ✓" else "").apply { setPadding(0, 0, 0, ui.dp(2)) })
         }
         val verses = bible.chapter(book, chapter)
-        val text = ui.body(render(verses)).apply { setPadding(0, ui.dp(8), 0, ui.dp(8)) }
+        val text = ui.body(render(verses)).apply {
+            setPadding(0, ui.dp(8), 0, ui.dp(8))
+            setTextIsSelectable(false) // a tap opens the verse's actions (Copy is one of them)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, com.nsp.katholiki.core.Reading.bibleTextSize(ui.textSp, settings.fontSizeMultiplier))
+            if (settings.maxTextWidth > 0) maxWidth = ui.dp(settings.maxTextWidth)
+            if (android.os.Build.VERSION.SDK_INT >= 23) hyphenationFrequency = if (settings.hyphenation) android.text.Layout.HYPHENATION_FREQUENCY_NORMAL else android.text.Layout.HYPHENATION_FREQUENCY_NONE
+        }
+        // Settings → Colour settings: Bible text and background for day and night
+        val night = ui.p.dark
+        (if (night) settings.textColorNight else settings.textColorDay).takeIf { it != 0 }?.let { text.setTextColor(it) }
+        val readerBg = (if (night) settings.bgColorNight else settings.bgColorDay).takeIf { it != 0 }
         col.addView(text)
+        val markButton = ui.button(if (read) "✓ ${ui.t("markRead")}" else ui.t("markRead"), primary = false) {
+            m.verses.readChapters = if (chapterKey in m.verses.readChapters) m.verses.readChapters - chapterKey else m.verses.readChapters + chapterKey
+            m.refresh()
+        }
+        if (settings.markAsReadButton) col.addView(markButton)
         col.addView(ui.buttons(
-            ui.button("‹ Previous", primary = false) { move(-1) },
-            ui.button("Next ›") { move(1) },
+            ui.button(ui.t("previous"), primary = false) { move(-1) },
+            ui.button(ui.t("nextCh")) { move(1) },
             ui.button("More ⋮", primary = false) { bibleMenu() },
         ))
-        val sv = ui.scroll(col)
+        val refOverlay = ui.text("${info.name} $chapter", 13f, ui.p.onAccent, bold = true).apply {
+            background = ui.rounded(Ui.withAlpha(ui.p.accent, 190), 14); setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4))
+        }
+        val divider = View(m).apply { setBackgroundColor(ui.p.divider) }
+        fun fullscreenViews() {
+            val fs = m.readingFullscreenNow
+            val hideNav = fs && settings.hideBibleBarFullscreen
+            nav.visibility = if (hideNav) View.GONE else View.VISIBLE
+            divider.visibility = nav.visibility
+            refOverlay.visibility = if (fs && !settings.hideRefOverlay) View.VISIBLE else View.GONE
+        }
+        var lastY = -1
+        val sv = object : android.widget.ScrollView(m) {
+            override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+                super.onScrollChanged(l, t, oldl, oldt)
+                if (lastY < 0) { lastY = t; return } // the first move is the jump to the verse or the old position
+                // Fullscreen by scrolling: going down the text hides the bars
+                if (settings.autoFullscreen && !m.readingFullscreenNow && t - lastY > ui.dp(48)) {
+                    m.fullscreenOverride = true; m.setReadingFullscreen(true); fullscreenViews()
+                }
+                if (t < lastY || m.readingFullscreenNow) lastY = t
+                // Auto-track reading: reaching the end marks the chapter read
+                val child = getChildAt(0)
+                if (settings.autoTrackReading && child != null && t + height >= child.height - ui.dp(16) && chapterKey !in m.verses.readChapters) {
+                    m.verses.readChapters = m.verses.readChapters + chapterKey
+                    markButton.text = "✓ ${ui.t("markRead")}"
+                }
+            }
+        }.apply { isFillViewport = true; addView(col); readerBg?.let { setBackgroundColor(it) } }
+        // tap a verse for its actions; double-tap for full screen; swipe for the next chapter or page
+        val gestures = android.view.GestureDetector(m, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: android.view.MotionEvent) = true
+            override fun onSingleTapUp(e: android.view.MotionEvent): Boolean { if (!settings.doubleTapFullscreen) tapped(text, e); return true }
+            override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean { if (settings.doubleTapFullscreen) tapped(text, e); return true }
+            override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
+                if (!settings.doubleTapFullscreen) return false
+                m.fullscreenOverride = !m.readingFullscreenNow; m.refresh(); return true
+            }
+            override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
+                if (e1 == null) return false
+                val dx = e2.x - e1.x; val dy = e2.y - e1.y
+                if (Math.abs(dx) < ui.dp(80) || Math.abs(dx) < 2 * Math.abs(dy) || Math.abs(vx) < 500) return false
+                when (settings.swipeMode) {
+                    "CHAPTER" -> move(if (dx < 0) 1 else -1)
+                    "PAGE" -> m.pageScroll(sv, dx < 0)
+                    else -> return false
+                }
+                return true
+            }
+        })
+        @Suppress("ClickableViewAccessibility")
+        text.setOnTouchListener { _, e -> gestures.onTouchEvent(e); true }
+        text.contentDescription = null
+        val reader = readerFrame(m, sv, bible = true) as android.widget.FrameLayout
+        reader.addView(refOverlay, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.START).apply { setMargins(ui.dp(10), ui.dp(8), 0, 0) })
         val frame = LinearLayout(m).apply {
             orientation = LinearLayout.VERTICAL
             addView(nav)
-            addView(View(m).apply { setBackgroundColor(ui.p.divider) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(1)))
-            addView(readerFrame(m, sv, bible = true), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(divider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(1)))
+            addView(reader, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
+        fullscreenViews()
         // jump to the chosen verse once the text is laid out
         verseOffsets[highlight]?.let { off ->
             text.post {
@@ -260,22 +343,35 @@ class BibleScreen(
         val info = bible.book(book) ?: return
         val notes = m.commentaries.filter { it.covers(book) }
         val items = ArrayList<Pair<String, () -> Unit>>()
-        notes.forEach { c -> items += "Commentary: ${c.name}" to { m.push(CommentaryScreen(m, c, book, chapter, info.name)) } }
+        notes.forEach { c -> items += "${ui.t("commentary")}: ${c.name}" to { m.push(CommentaryScreen(m, c, book, chapter, info.name)) } }
         if (outlines.book(book).isNotEmpty()) items += "Outline of ${info.name}" to { m.push(OutlineScreen(m, book, info.name, bible)) }
         items += "Search the Bible" to { m.push(SearchScreen(m, bible)) }
+        items += ui.t("bookmarks") + " & " + ui.t("notes") to { m.push(MarksScreen(m)) }
+        items += if (m.speaking) "■ Stop speaking" to { m.stopSpeaking() } else "🔊 Speak this chapter" to {
+            m.speak("${info.name} $chapter. " + bible.chapter(book, chapter).filter { it.first > 0 }.joinToString(" ") { Bible.plain(it.second) })
+        }
         items += "Previous chapter" to { move(-1) }
         items += "Next chapter" to { move(1) }
-        items += "Change Bible" to { pickBible() }
-        items += "Daily readings" to { m.showTab(8) }
-        items += "Reading options and eye comfort" to { readingOptions(m, bible = true) }
+        items += ui.t("changeBible") to { pickBible() }
+        items += m.tabName(8) to { m.showTab(8) }
+        items += ui.t("readingOptions") to { readingOptions(m, bible = true) }
+        items += "Text display settings" to { m.push(SettingsGroupScreen(m, "text")) }
         items += "Copy this chapter" to {
             val t = "${info.name} $chapter (${bible.name})\n" + bible.chapter(book, chapter).filter { it.first > 0 }.joinToString(" ") { "${it.first} ${Bible.plain(it.second)}" }
             (m.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("chapter", t))
         }
-        items += "Bibles and languages" to { m.push(BiblesScreen(m)) }
+        items += ui.t("biblesLanguages") to { m.push(BiblesScreen(m)) }
         ui.dialog().setTitle("${info.name} $chapter").setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
     private val verseOffsets = HashMap<Int, Int>()
+
+    /** Opens the actions of the verse under a tap. */
+    private fun tapped(text: android.widget.TextView, e: android.view.MotionEvent) {
+        if (text.layout == null) return
+        val off = text.getOffsetForPosition(e.x, e.y)
+        val v = verseOffsets.entries.filter { it.value <= off }.maxByOrNull { it.value }?.key ?: return
+        verseActions(m, bible, book, chapter, v) { m.refresh() }
+    }
 
     private fun headings(sb: SpannableStringBuilder, list: List<com.nsp.katholiki.data.Outlines.Entry>?) {
         list?.sortedBy { it.level }?.forEach { e ->
@@ -289,11 +385,11 @@ class BibleScreen(
         }
     }
 
-    private fun pickVerse(info: Bible.BookInfo) {
-        val n = info.verses.getOrElse(chapter - info.firstChapter) { 0 }
-        if (n <= 0) return
-        ui.dialog().setTitle("${info.name} $chapter").setItems((1..n).map { "Verse $it" }.toTypedArray()) { _, i ->
-            m.replace(BibleScreen(m, book, chapter, i + 1, bible))
+    private fun pickVerse(info: Bible.BookInfo, c: Int = chapter) {
+        val n = info.verses.getOrElse(c - info.firstChapter) { 0 }
+        if (n <= 0) { if (c != chapter || info.code != book) m.replace(BibleScreen(m, info.code, c, 0, bible)); return }
+        ui.dialog().setTitle("${info.name} $c").setItems((1..n).map { "Verse $it" }.toTypedArray()) { _, i ->
+            m.replace(BibleScreen(m, info.code, c, i + 1, bible))
         }.show()
     }
 
@@ -302,6 +398,9 @@ class BibleScreen(
         val red = ui.p.red
         val depth = settings.outlineDepth
         val heads = if (depth > 0) outlines.headings(book, chapter, depth).toMutableMap() else HashMap()
+        val marks = m.verses.marks
+        val memorized = if (settings.memorizationIndicators) m.verses.memorized else emptySet()
+        val hiddenLabels = settings.hiddenLabels
         verseOffsets.clear()
         for ((v, raw) in verses) {
             headings(sb, heads.remove(if (v == 0) 1 else v))
@@ -312,6 +411,13 @@ class BibleScreen(
             }
             if (sb.isNotEmpty() && sb.last() != '\n') { if (settings.versePerLine) sb.append("\n") else sb.append(" ") }
             verseOffsets[v] = sb.length
+            val key = com.nsp.katholiki.core.Marks.key(book, chapter, v)
+            // Memorization indicators: a mark before memorized verses
+            if (key in memorized) {
+                val s = sb.length; sb.append("✓ ")
+                sb.setSpan(ForegroundColorSpan(ui.p.accent), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(RelativeSizeSpan(0.75f), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
             if (settings.verseNumbers) {
                 val s = sb.length; sb.append("$v ")
                 sb.setSpan(SuperscriptSpan(), s, sb.length - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -322,12 +428,23 @@ class BibleScreen(
             var wj = -1; var add = -1
             for (ch in raw.replace("¶ ", "")) {
                 when (ch) {
-                    '' -> wj = sb.length
-                    '' -> { if (wj >= 0 && settings.redLetters) sb.setSpan(ForegroundColorSpan(red), wj, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); wj = -1 }
-                    '' -> add = sb.length
-                    '' -> { if (add >= 0) sb.setSpan(StyleSpan(Typeface.ITALIC), add, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); add = -1 }
+                    '\uE000' -> wj = sb.length
+                    '\uE001' -> { if (wj >= 0 && settings.redLetters) sb.setSpan(ForegroundColorSpan(red), wj, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); wj = -1 }
+                    '\uE002' -> add = sb.length
+                    '\uE003' -> { if (add >= 0 && settings.italicAdded) sb.setSpan(StyleSpan(Typeface.ITALIC), add, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); add = -1 }
                     else -> sb.append(ch)
                 }
+            }
+            val mark = marks[key]
+            // Show bookmarks (unless their label is hidden) and My Note icons
+            if (com.nsp.katholiki.core.Marks.showsBookmark(mark, settings.showBookmarks, hiddenLabels)) {
+                sb.setSpan(android.text.style.BackgroundColorSpan(Ui.withAlpha(ui.p.accent, 38)), verseStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val s = sb.length; sb.append(" ★")
+                sb.setSpan(ForegroundColorSpan(ui.p.accent), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            if (settings.myNotesIcons && mark != null && mark.note.isNotBlank()) {
+                val s = sb.length; sb.append(" ✎")
+                sb.setSpan(ForegroundColorSpan(ui.p.accent), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             if (highlight > 0 && v == highlight) sb.setSpan(android.text.style.BackgroundColorSpan(Ui.withAlpha(ui.p.accent, 50)), verseStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
@@ -345,26 +462,40 @@ class BibleScreen(
         m.replace(BibleScreen(m, book, chapter, 0, bible))
     }
 
+    /** Book, then (with Navigate to verse) chapter and verse. */
     private fun pickBook() {
         val names = bible.books.map { it.name }
         ui.dialog().setTitle("Book").setItems(names.toTypedArray()) { _, i ->
-            val b = bible.books[i]; m.replace(BibleScreen(m, b.code, b.firstChapter, 0, bible))
+            val b = bible.books[i]
+            if (settings.navigateToVerse) pickChapter(b) else m.replace(BibleScreen(m, b.code, b.firstChapter, 0, bible))
         }.show()
     }
 
     private fun pickChapter(info: Bible.BookInfo) {
-        val list = (info.firstChapter..info.lastChapter).map { it.toString() }
+        val read = m.verses.readChapters
+        val list = (info.firstChapter..info.lastChapter).map { c -> if (com.nsp.katholiki.core.Marks.chapterKey(info.code, c) in read) "$c  ✓" else "$c" }
         ui.dialog().setTitle(info.name).setItems(list.toTypedArray()) { _, i ->
-            m.replace(BibleScreen(m, book, info.firstChapter + i, 0, bible))
+            val c = info.firstChapter + i
+            if (settings.navigateToVerse) pickVerse(info, c) else m.replace(BibleScreen(m, info.code, c, 0, bible))
         }.show()
     }
 
+    private fun allBibles() = Bible.allBuiltIn(m) + m.library.items().filter { it.isBible }.map { m.library.bible(it) }
+
     private fun pickBible() {
-        val options = Bible.allBuiltIn(m) + m.library.items().filter { it.isBible }.map { m.library.bible(it) }
+        val options = allBibles()
         ui.dialog().setTitle("Translation").setItems(options.map { it.name }.toTypedArray()) { _, i ->
             settings.bibleId = options[i].id
             m.replace(BibleScreen(m, book, chapter, 0, options[i]))
         }.show()
+    }
+
+    /** Settings → Action for the Bible button → next Bible. */
+    private fun nextBible() {
+        val options = allBibles()
+        val next = options[(options.indexOfFirst { it.id == bible.id } + 1).mod(options.size)]
+        settings.bibleId = next.id
+        m.replace(BibleScreen(m, book, chapter, 0, next))
     }
 }
 
