@@ -44,6 +44,11 @@ android {
             if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
             vcsInfo.include = false
         }
+        // No key is used unless keystore.properties is given: the debug APK is left unsigned too,
+        // instead of being signed with the Android tools' automatic debug key.
+        debug {
+            signingConfig = if (hasReleaseKey) signingConfigs.getByName("release") else null
+        }
     }
 
     // F-Droid does not allow the encrypted Google dependency block in the APK.
