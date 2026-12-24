@@ -54,14 +54,21 @@ object Tabs {
      * (with 0.1.0's defaults where they never changed them), so the new four-tab default never
      * replaces them, and the welcome screen is skipped. A new user gets only the version mark, so
      * the 0.2.0 defaults and the welcome screen apply.
+     *
+     * 0.1.0 always dropped Settings (id 5) from the stored hidden list when reading it
+     * (original `Lc/v;->j()` @004a: `if-eq id, 5` skips it), so an updater's Settings tab was
+     * always shown. [storedHidden] is their stored "hiddenTabs" value: Settings is taken out of it
+     * once here, so it stays visible after the update now that 0.2.0 lets Settings be hidden.
      */
-    fun upgrade(storedKeys: Set<String>, version: Int): Map<String, Any> {
+    fun upgrade(storedKeys: Set<String>, version: Int, storedHidden: String? = null): Map<String, Any> {
         if (version >= SETTINGS_VERSION) return emptyMap()
         val out = LinkedHashMap<String, Any>()
         val existing = storedKeys.any { it != "settingsVersion" }
         if (existing) {
             if ("tabOrder" !in storedKeys) out["tabOrder"] = ORDER_STRING
             if ("hiddenTabs" !in storedKeys) out["hiddenTabs"] = HIDDEN_0_1_0.joinToString(",")
+            else if (storedHidden != null && SETTINGS in parseHidden(storedHidden))
+                out["hiddenTabs"] = (parseHidden(storedHidden) - SETTINGS).sorted().joinToString(",")
             out["welcomeDone"] = true
         }
         out["settingsVersion"] = SETTINGS_VERSION

@@ -36,7 +36,7 @@ class Settings(context: Context) {
      * tabs and skip the welcome screen; new users get the 0.2.0 defaults.
      */
     fun upgrade() {
-        val patch = Tabs.upgrade(prefs.all.keys, prefs.getInt("settingsVersion", 0))
+        val patch = Tabs.upgrade(prefs.all.keys, prefs.getInt("settingsVersion", 0), prefs.getString("hiddenTabs", null))
         if (patch.isEmpty()) return
         prefs.edit().apply {
             patch.forEach { (k, v) -> when (v) { is Boolean -> putBoolean(k, v); is Int -> putInt(k, v); else -> putString(k, v.toString()) } }
@@ -62,7 +62,7 @@ class Settings(context: Context) {
     var cornerRadius: Int get() = prefs.getInt("cornerRadius", 14); set(v) = put { putInt("cornerRadius", v.coerceIn(0, 28)) }
 
     // ---- tabs and home ----
-    /** Tab ids in order; hidden tabs are listed in [hiddenTabs]. Settings can't be hidden. */
+    /** Tab ids in order; hidden tabs are listed in [hiddenTabs]. Missing ids are added at the end (as 0.1.0's Lc/v;->l() did). */
     var tabOrder: List<Int> get() = Tabs.parseOrder(str("tabOrder", Tabs.ORDER_STRING))
         set(v) = put { putString("tabOrder", v.joinToString(",")) }
     /** 0.2.0: new users start with four tabs. Settings and More can be hidden too: they are always under ⋮. */

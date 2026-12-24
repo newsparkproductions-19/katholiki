@@ -39,6 +39,14 @@ class TabsTest {
         assertEquals(true, patch["welcomeDone"])
     }
 
+    @Test fun updatingUserKeepsSettingsVisibleAs010Did() {
+        // 0.1.0 (Lc/v;->j @004a) ignored Settings (5) in the stored hidden list.
+        val patch = Tabs.upgrade(setOf("tabOrder", "hiddenTabs"), 0, "6,5,2")
+        assertEquals("2,6", patch["hiddenTabs"])
+        assertEquals(null, Tabs.upgrade(setOf("tabOrder", "hiddenTabs"), 0, "6")["hiddenTabs"])
+        assertTrue(Tabs.upgrade(setOf("hiddenTabs"), 2, "5").isEmpty())
+    }
+
     @Test fun upgradeRunsOnce() {
         assertTrue(Tabs.upgrade(setOf("firstRunDone", "settingsVersion"), 2).isEmpty())
     }
