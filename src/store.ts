@@ -36,20 +36,22 @@ export const DEFAULTS = {
   // reading options
   fontFamily: 'serif', // Ld/b2;-><init> @0276 default "serif"
   fontSize: 18, // Ld/b2;-><init> @02d1 default 18
-  lineSpacing: 1.6,
-  letterSpacing: 0,
-  paragraphSpacing: 0.6,
-  readerMargin: 18,
-  justify: false,
+  // La/b;->Y (Reading options) and Ld/b2;->z / La/b;->V (how the text is drawn) — MECHANICS.md §13
+  lineSpacing: 1.35, // getFloat("lineSpacing", 1.35f)
+  letterSpacing: 0, // hundredths of an em, 0..20
+  paragraphSpacing: 8, // 0..32
+  readerMargin: 16, // 0..64; top 12, bottom 24
+  textAlign: 'start' as 'start' | 'justify' | 'center',
+  justify: false, // the original still honours this older switch as "justified"
   boldText: false,
   verseNumbers: true,
-  versePerLine: false,
+  versePerLine: true, // getBoolean("versePerLine", true)
   redLetters: true,
-  outlineDepth: 3,
+  outlineDepth: 3, // 0 Off … 6 All levels
   readingFullscreen: false,
   autoScroll: 0,
   readingKeepAwake: false,
-  volumeKeysScroll: true,
+  volumeKeysScroll: false,
   warmth: 0,
   dimming: 0,
   brightness: 0,
@@ -173,7 +175,12 @@ const KEY = 'katholiki.settings';
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) {
+      const s: Settings = { ...DEFAULTS, ...JSON.parse(raw) };
+      // earlier web builds kept paragraph spacing in em (0–2); the original uses 0–32
+      if (s.paragraphSpacing > 0 && s.paragraphSpacing <= 2 && !Number.isInteger(s.paragraphSpacing)) s.paragraphSpacing = Math.round(s.paragraphSpacing * 13);
+      return s;
+    }
   } catch {
     /* ignore */
   }

@@ -223,11 +223,12 @@ export function BibleScreen({ route }: { route: string[] }) {
     fontSize: (s.fontSize * s.fontSizeMultiplier) / 100 + 'px',
     lineHeight: String(s.lineSpacing),
     letterSpacing: s.letterSpacing / 100 + 'em',
-    textAlign: s.justify ? 'justify' : 'left',
+    textAlign: readerAlign(s),
     hyphens: s.hyphenation ? 'auto' : 'manual',
     paddingLeft: s.readerMargin + 'px',
     paddingRight: s.readerMargin + 'px',
-    paddingTop: s.topMargin + 'px',
+    paddingTop: Math.max(12, s.topMargin) + 'px', // La/b;->V: top 12 (the bottom keeps room for the tab bar)
+    ['--para' as any]: s.paragraphSpacing + 'px',
     maxWidth: s.maxTextWidth + 'px',
     fontWeight: s.boldText ? 600 : 400,
   };
@@ -256,7 +257,7 @@ export function BibleScreen({ route }: { route: string[] }) {
   if (bookInfo) for (let i = 0; i < chapter - 1; i++) ordinal += bookInfo.verses[i] || 0;
 
   const renderChapter = (ch: { c: number; verses: Verse[] }) => {
-    const heads = s.sectionTitles ? outlines.filter((o) => o.c1 === ch.c && o.level <= s.outlineDepth) : [];
+    const heads = s.sectionTitles ? outlines.filter((o) => o.c1 === ch.c && (s.outlineDepth >= 6 || o.level <= s.outlineDepth)) : [];
     type G = { kind: 'p' | 'el'; spans: JSX.Element[] };
     const groups: G[] = [];
     const push = (el: JSX.Element) => groups.push({ kind: 'el', spans: [el] });
@@ -620,6 +621,11 @@ export function MarksList({ marks, hidden = [], onPick }: { marks: Record<string
   );
 }
 
+/** Ld/b2;->z @0070..009f: textAlign "justify" or the older justify switch → justified; "center" → centred; else start. */
+export function readerAlign(s: { textAlign: string; justify: boolean }): 'justify' | 'center' | 'start' {
+  return s.textAlign === 'justify' || s.justify ? 'justify' : s.textAlign === 'center' ? 'center' : 'start';
+}
+
 export function ReadingOptions() {
   const s = useSettings();
   return (
@@ -628,7 +634,7 @@ export function ReadingOptions() {
         <span>{t('textSize')}</span>
         <button class="btn-outline small" onClick={() => setSettings({ fontSize: Math.max(12, s.fontSize - 1) })}>A−</button>
         <b>{s.fontSize}</b>
-        <button class="btn-outline small" onClick={() => setSettings({ fontSize: Math.min(40, s.fontSize + 1) })}>A+</button>
+        <button class="btn-outline small" onClick={() => setSettings({ fontSize: Math.min(34, s.fontSize + 1) })}>A+</button>
       </div>
       <div class="aa-row">
         <span>{t('font')}</span>
@@ -638,15 +644,20 @@ export function ReadingOptions() {
         <span>{t('theme')}</span>
         <Select value={s.theme} onChange={(v) => setSettings({ theme: v as any })} options={['light', 'sepia', 'dark', 'black', 'grey'].map((v) => ({ value: v, label: t(v) }))} />
       </div>
-      <label class="aa-col"><span>Line spacing</span><Slider value={s.lineSpacing} min={1} max={2.4} step={0.1} onChange={(v) => setSettings({ lineSpacing: v })} /></label>
-      <label class="aa-col"><span>Side margins</span><Slider value={s.readerMargin} min={0} max={60} onChange={(v) => setSettings({ readerMargin: v })} unit="px" /></label>
-      <label class="aa-col"><span>Warm light (blue-light filter)</span><Slider value={s.warmth} min={0} max={100} onChange={(v) => setSettings({ warmth: v })} unit="%" /></label>
-      <label class="aa-col"><span>Extra dimming</span><Slider value={s.dimming} min={0} max={80} onChange={(v) => setSettings({ dimming: v })} unit="%" /></label>
+      <label class="aa-col"><span>Line spacing</span><Slider value={Math.round(s.lineSpacing * 100)} min={100} max={220} step={5} onChange={(v) => setSettings({ lineSpacing: v / 100 })} unit="%" /></label>
+      <label class="aa-col"><span>Space between paragraphs</span><Slider value={s.paragraphSpacing} min={0} max={32} onChange={(v) => setSettings({ paragraphSpacing: v })} /></label>
+      <label class="aa-col"><span>Side margins</span><Slider value={s.readerMargin} min={0} max={64} onChange={(v) => setSettings({ readerMargin: v })} /></label>
+      <div class="aa-row">
+        <span>Alignment</span>
+        <Select value={readerAlign(s)} onChange={(v) => setSettings({ textAlign: v as any, justify: false })} options={[{ value: 'start', label: 'Left' }, { value: 'justify', label: 'Justified' }, { value: 'center', label: 'Centred' }]} />
+      </div>
+      <label class="aa-col"><span>Warm light (blue-light filter)</span><Slider value={s.warmth} min={0} max={80} onChange={(v) => setSettings({ warmth: v })} unit="%" /></label>
+      <label class="aa-col"><span>Extra dimming</span><Slider value={s.dimming} min={0} max={70} onChange={(v) => setSettings({ dimming: v })} unit="%" /></label>
       <label class="aa-col"><span>Auto-scroll speed (0 = off)</span><Slider value={s.autoScroll} min={0} max={10} onChange={(v) => setSettings({ autoScroll: v })} /></label>
       <div class="aa-row"><span>Night mode</span><Switch checked={s.nightMode} onChange={(v) => setSettings({ nightMode: v })} /></div>
       <div class="aa-row"><span>Words of Jesus in red</span><Switch checked={s.redLetters} onChange={(v) => setSettings({ redLetters: v })} /></div>
       <div class="aa-row"><span>Each verse on its own line</span><Switch checked={s.versePerLine} onChange={(v) => setSettings({ versePerLine: v })} /></div>
-      <div class="aa-row"><span>Justify text</span><Switch checked={s.justify} onChange={(v) => setSettings({ justify: v })} /></div>
+      <div class="aa-row"><span>Verse numbers</span><Switch checked={s.verseNumbers} onChange={(v) => setSettings({ verseNumbers: v })} /></div>
       <div class="aa-row"><span>Book outline headings in the text</span><Switch checked={s.sectionTitles} onChange={(v) => setSettings({ sectionTitles: v })} /></div>
       <p class="hint">Tip: Sepia or Dark with a little warm light is easiest on the eyes at night. Take a short break every 20 minutes.</p>
       <button class="btn-text" onClick={() => nav('/settings/reading')}>All reading options ›</button>

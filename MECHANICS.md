@@ -248,5 +248,43 @@ Differences from the original:
 - Fast-day text uses the fast's own label and detail from §8.
 - Evidence: `ev_aec51938…` (kinds), `ev_9847bd83…`, `ev_d4cc4e08…` (texts), `ev_a7d48f48…` (season enum).
 
-## 13. Not read yet
-- The Bible reader's layout code.
+## 13. Reading options and text layout — `La/b;->Y`, `Ld/b2;->z`, `La/b;->V`, `Ld/k1;->a`
+`La/b;->Y(MainActivity, isBible)` builds the "Reading options" sheet. Each slider is `Ld/b2;->w(label, min, max, value, …)`, and each value is read with `getInt` / `getFloat` / `getBoolean(key, default)`.
+
+| setting | default | range / choices | where |
+|---|---|---|---|
+| fontSize | 18 | A−/A+ step 1, clamped **12–34** (`Lk/a;->f(v, 12, 34)`) | Y @0041, `Ld/k1;->a` @0035/@0066 |
+| fontFamily | "serif" | serif, sans, condensed, mono | Y @0082..00ee |
+| boldText | off | — | Y @0116 |
+| letterSpacing | 0 | **0–20**, drawn as value / 100 em | Y @012c..0149, z @0054..005e |
+| lineSpacing | **1.35** (0x3faccccd) | slider **100–220** = value × 100 | Y @0157..017f, z @0040..004e |
+| paragraphSpacing | **8** | **0–32** | Y @0186..01a3 |
+| readerMargin | **16** | **0–64**. Page padding: left/right = margin, top 12, bottom 24 | Y @01aa..01c7, V @0016..003a |
+| textAlign | "start" | Left (start), Justified, Centred. The older `justify` switch also justifies | Y @01d0..024f, z @0070..009f |
+| readingFullscreen / volumeKeysScroll / readingKeepAwake | off / off / off | — | Y @0256..0290 |
+| autoScroll | 0 | **0–10** (0 = off) | Y @0297..02b6 |
+| redLetters / verseNumbers / versePerLine | **on / on / on** | Bible only (`isBible`) | Y @02c6..02fe |
+| outlineDepth | 3 | Off, Main sections, Sections and parts, Three, Four, Five, All levels (0–6) | Y @0305..032a |
+| warmth | 0 | **0–80** | Y @03ef..040d |
+| dimming | 0 | **0–70** | Y @0414..042f |
+| brightness | −1 (shown as 0 = follow phone) | 0–100 | Y @0436..045a |
+| nightFrom | −1 (Off) | Off, 7 pm (1140), 8 pm (1200), 9 pm (1260), 10 pm (1320) minutes; "dark until 6 am" | Y @0463..0515 |
+
+The sheet ends with this tip: "Tip: Sepia or Dark with a little warm light is easiest on the eyes at night. Take a short break every 20 minutes."
+
+→ **src/store.ts** now uses these defaults: line spacing 1.35, paragraph spacing 8, margins 16, alignment "start", each verse on its own line **on**, volume keys **off**. **Settings → Reading options** and the **Aa** sheet in the Bible use these ranges:
+- text size 12–34
+- letter spacing 0–20
+- line spacing 100–220 %
+- paragraph spacing 0–32
+- margins 0–64
+- warm light 0–80
+- dimming 0–70
+- outline depth from Off to All levels
+
+The Aa sheet gains Alignment, Space between paragraphs and Verse numbers. The Bible reader and the book reader apply paragraph spacing, alignment and margins as `Ld/b2;->z` / `La/b;->V` do. Spacing saved by earlier web builds in em is converted once on load. Night-mode hours keep the wider web choice (also 11 pm, and a chosen end hour); see §1.
+
+Evidence: `ev_a9c230cb…`, `ev_f6392440…`, `ev_269af904…`, `ev_6a18b34e…` (sheet), `ev_d6a2f4a9…` (`Ld/b2;->z`), `ev_9a4694fc…` (`La/b;->V`), `ev_a1357bf9…` (`Ld/k1;->a`).
+
+## 14. Not read yet
+- Nothing that the web build depends on. The Android-only parts (home-screen widget, boot receiver details) aren't needed for a website.

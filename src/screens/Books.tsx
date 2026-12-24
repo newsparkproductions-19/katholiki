@@ -3,6 +3,7 @@ import { setSettings, useSettings } from '../store';
 import { Card, copyText, Header, nav, Select, Sheet, Tip } from '../ui';
 import { getBook, getCatalog, type Book, type Catalog } from '../data/loader';
 import { dayIndex } from './Today';
+import { readerAlign } from './Bible';
 
 export function BooksScreen() {
   const s = useSettings();
@@ -56,7 +57,7 @@ export function BookReader({ id, section }: { id: string; section?: string }) {
   return (
     <div class="page book-reader">
       <Header title={book.title} back actions={<button class="btn-text" onClick={() => setToc(true)}>Contents ▾</button>} />
-      <article class="reader" style={{ fontSize: s.fontSize + 'px', lineHeight: String(s.lineSpacing), textAlign: s.justify ? 'justify' : 'left' }}>
+      <article class="reader" style={{ fontSize: s.fontSize + 'px', lineHeight: String(s.lineSpacing), letterSpacing: s.letterSpacing / 100 + 'em', textAlign: readerAlign(s), paddingLeft: s.readerMargin + 'px', paddingRight: s.readerMargin + 'px', ['--para' as any]: s.paragraphSpacing + 'px' }}>
         <h3>{sec[0]}</h3>
         {sec[1].split('\n').map((p) => <p dangerouslySetInnerHTML={{ __html: p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/_([^_]+)_/g, '<i>$1</i>') }} />)}
       </article>
