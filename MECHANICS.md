@@ -286,5 +286,41 @@ The Aa sheet gains Alignment, Space between paragraphs and Verse numbers. The Bi
 
 Evidence: `ev_a9c230cb…`, `ev_f6392440…`, `ev_269af904…`, `ev_6a18b34e…` (sheet), `ev_d6a2f4a9…` (`Ld/b2;->z`), `ev_9a4694fc…` (`La/b;->V`), `ev_a1357bf9…` (`Ld/k1;->a`).
 
-## 14. Not read yet
+## 14. The Digital Rosary — `Ld/y1;-><init>`, `Lc/G;->b(set, fatima, litany)`, `Ld/y1;->a`
+**Options** (`Ld/y1;-><init>` @0020..0031): `rosaryFatima` defaults to **on**, `rosaryLitany` to **off**. The web defaults already match.
+
+**Steps** (`Lc/G;->b`). Each step is `Step(title, text, bead, decade, mystery)`:
+1. Sign of the Cross (bead 0) → Apostles' Creed (bead 0) → Our Father (bead 1).
+2. Three times "Hail Mary (n of 3) — for faith, hope and charity" (beads 2–4). **The same title is used for all three** (@0039..005c).
+3. Glory Be (bead 5).
+4. For each of the five mysteries, with b = 5 at the start:
+   - the announcement `"<First…Fifth> <Set> Mystery: <title>"`, with text **`Fruit of the mystery: <fruit>.`**, on bead b
+   - Our Father on bead b
+   - "Hail Mary (k of 10)" on bead b + k
+   - Glory Be on bead **min(b + 11, 59)**
+   - the Fatima Prayer on the same bead, if on
+   - then b = b + 11
+5. Hail, Holy Queen (with the V./R. lines) → Litany of Loreto (the last litany in `Lc/G;->b`'s list, if on) → Concluding prayer → Sign of the Cross.
+
+That makes 75 steps, 80 with the Fatima Prayer, plus 1 with the Litany.
+
+**Screen** (`Ld/y1;->a`):
+- the step title, one size larger
+- on an announcement step, the mystery's Scripture as `“<text>” — <reference>`, then the step text
+- `Step <n> of <total>`
+- the buttons "‹ Back" and "Next ›"; the last button reads **"Amen ✓"**
+- when finished: "Rosary prayed" / "May the Blessed Virgin Mary keep you in her care." (`Ld/y1;->h`)
+
+→ **src/screens/Pray.tsx `buildSteps` / `Rosary`** now:
+- uses the single "faith, hope and charity" title
+- shows "Fruit of the mystery: …." as the announcement text instead of an invented hint
+- quotes the Scripture with “ ”
+- shows "Step n of total"
+- labels the buttons ‹ Back / Next › / Amen ✓
+
+The web's bead strip still shows the current decade only.
+
+Evidence: `ev_b95d796e…` (options), `ev_60602f79…` (steps), `ev_5c5254af…` (screen).
+
+## 15. Not read yet
 - Nothing that the web build depends on. The Android-only parts (home-screen widget, boot receiver details) aren't needed for a website.

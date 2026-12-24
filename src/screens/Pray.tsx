@@ -155,13 +155,13 @@ function buildSteps(set: string, fatima: boolean, litany: boolean): Step[] {
     { label: 'Sign of the Cross', prayer: 'sign', bead: 'none' },
     { label: "Apostles' Creed", prayer: 'apostles-creed', bead: 'none' },
     { label: 'Our Father', prayer: 'our-father', bead: 'big' },
-    { label: 'Hail Mary (1 of 3) — for faith', prayer: 'hail-mary', bead: 'small' },
-    { label: 'Hail Mary (2 of 3) — for hope', prayer: 'hail-mary', bead: 'small' },
-    { label: 'Hail Mary (3 of 3) — for charity', prayer: 'hail-mary', bead: 'small' },
+    // Lc/G;->b @0039..005c: the same title on all three
+    ...[1, 2, 3].map((n) => ({ label: `Hail Mary (${n} of 3) — for faith, hope and charity`, prayer: 'hail-mary', bead: 'small' as const })),
     { label: 'Glory Be', prayer: 'glory-be', bead: 'none' },
   ];
   m.list.forEach((my, d) => {
-    st.push({ label: `${['First', 'Second', 'Third', 'Fourth', 'Fifth'][d]} ${m.name} Mystery: ${my.title}`, bead: 'none', decade: d, mystery: d });
+    // @0090..00e0: the announcement's text is "Fruit of the mystery: <fruit>."
+    st.push({ label: `${['First', 'Second', 'Third', 'Fourth', 'Fifth'][d]} ${m.name} Mystery: ${my.title}`, text: `Fruit of the mystery: ${my.fruit}.`, bead: 'none', decade: d, mystery: d });
     st.push({ label: 'Our Father', prayer: 'our-father', bead: 'big', decade: d });
     for (let i = 1; i <= 10; i++) st.push({ label: `Hail Mary (${i} of 10)`, prayer: 'hail-mary', bead: 'small', decade: d });
     st.push({ label: 'Glory Be', prayer: 'glory-be', bead: 'none', decade: d });
@@ -191,7 +191,7 @@ export function Rosary() {
   useEffect(() => {
     if (!myst) return setScripture('');
     const r = parseRef(myst.ref);
-    if (r) getPassage(s.bibleId, r.book, r.chapter, r.v1, r.v2).then((x) => setScripture(x ? `${x} — ${refLabel(r)}` : ''));
+    if (r) getPassage(s.bibleId, r.book, r.chapter, r.v1, r.v2).then((x) => setScripture(x ? `“${x}” — ${refLabel(r)}` : '')); // Ld/y1;->a @00f4..0103
   }, [myst?.ref, s.bibleId]);
 
   const next = () => {
@@ -232,11 +232,12 @@ export function Rosary() {
             </Card>
           )}
           <Card title={step.label}>
-            {text ? <PrayerText text={text} /> : <p class="muted">Announce the mystery and reflect on it for a moment.</p>}
+            {text ? <PrayerText text={text} /> : null}
+            <p class="hint">Step {i + 1} of {steps.length}</p>
           </Card>
           <div class="row-actions">
-            <button class="btn-outline" disabled={i === 0} onClick={() => setI(i - 1)}>{t('back')}</button>
-            <button class="btn grow" onClick={next}>{t('next')}</button>
+            <button class="btn-outline" disabled={i === 0} onClick={() => setI(i - 1)}>‹ {t('back')}</button>
+            <button class="btn grow" onClick={next}>{i === steps.length - 1 ? 'Amen ✓' : `${t('next')} ›`}</button>
           </div>
         </>
       )}
