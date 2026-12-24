@@ -322,5 +322,59 @@ The web's bead strip still shows the current decade only.
 
 Evidence: `ev_b95d796e…` (options), `ev_60602f79…` (steps), `ev_5c5254af…` (screen).
 
-## 15. Not read yet
+## 15. Reading plan builder — `Ld/U0;-><init>`, `Ld/U0;->a`, `La/b;->u`, `La/b;->X`, `La/b;->d0`, `Lc/z;->a/b/c`
+
+**Defaults (`Ld/U0;-><init>`)**
+- Name "My reading plan". The whole Bible and the deuterocanon are ticked.
+- Length 1 year (index 3 of the list below). Custom length 120 days.
+- Start: Today. No rest days. No reminder (−1).
+
+**Choices (`Ld/U0;->a`)**
+- What to read:
+  - The whole Bible. When it's ticked, Old Testament, New Testament and The four Gospels only are hidden.
+  - Include the deuterocanonical books (Catholic Bible)
+  - A Psalm every day; A chapter of Proverbs every day
+  - "From your library" books
+  - The Catechism of the Catholic Church (§1–2865) is left out of the web build, because its text isn't in the web library.
+- Read side by side (Tracks):
+  - One track for each choice
+  - 4 tracks (`Lc/z;->b` ranges): Law and history GEN..2MA (GEN..EST without the deuterocanon) · Wisdom and prophets JOB..MAL · Gospels and Acts MAT..ACT · Letters and Revelation ROM..REV
+  - 5 tracks: Law GEN..DEU · History JOS..2MA/EST · Wisdom and poetry JOB..SIR/SNG · Prophets ISA..MAL · New Testament
+  - Split the Bible evenly into N tracks, for N = 2..10
+- How long: 1, 3, 6, 12, 18, 24 or 36 months, or "Number of days…" (7–3650). Months count as calendar days from the start date to the same date n months later.
+- Start: Today, Tomorrow, Next Sunday, 1st of next month, 1 January, or Choose a date….
+- Rest days. Reminder: "Daily reminder at HH:MM" / "No reminder" / "Remove reminder".
+
+**Checks (`La/b;->u`, messages from `Ld/p;->a`)**
+- Days must be 1–7300 ("Can't make this plan").
+- At least one track is needed: "Nothing to read" / "Choose at least one thing to read."
+- Fewer than 7 rest days: "No reading days" / "Leave at least one day of the week for reading."
+
+**Reading days (`La/b;->X`)**
+- Calendar days 1..days from the start, minus the rest days.
+- So rest days make a plan denser; they don't make it longer.
+
+**Schedule (`La/b;->d0`)** — every track gives a reading on each reading day:
+- Unit weight = max(1, verses in the chapter) (`Lc/z;->a` → `Lb/H`). Library sections weigh 1.
+- CYCLE tracks (daily Psalm / Proverb): day i reads unit i mod size.
+- SPREAD tracks, with n reading days and total weight W:
+  - On day k (not the last), keep adding units while cum + w/2 ≤ (k+1)·W/n.
+  - The last day takes whatever is left.
+- With a daily Psalm or Proverb, PSA and PRO are removed from every other track (`Lc/z;->c`).
+- A day's readings are the tracks' readings in order. Days that end up with nothing are left out.
+
+**Inferred, not read**
+- "Split evenly into N" cuts the chapter list into N parts with the same half-weight rule.
+- The Tracks choice applies only when The whole Bible is ticked.
+- Changing a plan's start date rebuilds it with the same choices. Plans made before 0.2.0 keep the old even split.
+
+Evidence:
+- `ev_ab170ac8…` (defaults)
+- `ev_3d94e324…`, `ev_fc16f208…`, `ev_4cf84d15…` (choices)
+- `ev_3a2d3476…` (checks)
+- `ev_f7340897…` (reading days)
+- `ev_f4dffb4e…` (schedule)
+- `ev_4b3423ea…` (weights)
+
+## 16. Not read yet
 - Nothing that the web build depends on. The Android-only parts (home-screen widget, boot receiver details) aren't needed for a website.

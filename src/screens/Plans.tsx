@@ -6,49 +6,135 @@ import { BOOK_BY_CODE, ORDER } from '../data/books';
 import { getCatalog, type Catalog } from '../data/loader';
 import { addDays, atNoon, daysBetween, ymd } from '../data/liturgy';
 
-export type Plan = { id: string; name: string; start: string; days: number; restDays: number[]; schedule: { date: string; units: string[] }[]; done: string[]; reminder?: string };
+export type Plan = { id: string; name: string; start: string; days: number; restDays: number[]; schedule: { date: string; units: string[] }[]; done: string[]; reminder?: string; spec?: PlanSpec };
 
-const PRESETS: { id: string; label: string; days: number }[] = [
-  { id: 'bible', label: 'The whole Bible', days: 365 },
-  { id: 'nt', label: 'New Testament only', days: 90 },
-  { id: 'ot', label: 'Old Testament', days: 365 },
-  { id: 'gospels', label: 'The four Gospels only', days: 30 },
-  { id: 'gospels-acts', label: 'Gospels and Acts', days: 40 },
-  { id: 'psalms', label: 'A Psalm a day', days: 150 },
-  { id: 'proverbs', label: 'A chapter of Proverbs a day', days: 31 },
-  { id: 'book:imitation', label: 'The Imitation of Christ', days: 115 },
-  { id: 'book:piusx', label: 'Catechism of St Pius X', days: 64 },
-  { id: 'book:exercises', label: 'The Spiritual Exercises', days: 97 },
-];
+/* ---------- Plan builder, as the original builds it (MECHANICS.md §15) ---------- */
 
-function units(cat: Catalog, preset: string, deutero: boolean): string[] {
-  if (preset.startsWith('book:')) {
-    const b = cat.books.find((x) => x.id === preset.slice(5));
-    return b ? Array.from({ length: b.count }, (_, i) => `${b.id}#${i}`) : [];
+/** What the person chose in "New reading plan" (Ld/U0;-><init> defaults). */
+export type PlanSpec = {
+  whole: boolean; ot: boolean; nt: boolean; gospels: boolean; dc: boolean;
+  psalm: boolean; proverbs: boolean; books: string[];
+  tracks: string; // 'each' | '4' | '5' | 'split:N'
+  days: number; rest: number[];
+};
+
+type Unit = { id: string; w: number };
+type Track = { title: string; cycle: boolean; units: Unit[] };
+
+/** Bible chapters with weight = max(1, verses in the chapter) (Lc/z;->a → Lb/H). */
+function chapterTable(cat: Catalog): Record<string, number[]> {
+  const t: Record<string, number[]> = {};
+  for (const id of ['bsb', 'kjva']) {
+    const bib = cat.bibles.find((b) => b.id === id);
+    if (bib) for (const b of bib.books) if (!t[b.code]) t[b.code] = b.verses;
   }
-  const chapters: Record<string, number> = {};
-  for (const bib of [cat.bibles.find((b) => b.id === 'bsb')!, cat.bibles.find((b) => b.id === 'kjva')!])
-    for (const b of bib.books) if (!chapters[b.code]) chapters[b.code] = b.verses.length;
-  const pick = (code: string) => {
-    const t = BOOK_BY_CODE[code]?.t;
-    if (!t || t === 'AP') return false;
-    if (t === 'DC' && !deutero) return false;
-    switch (preset) {
-      case 'nt': return t === 'NT';
-      case 'ot': return t !== 'NT';
-      case 'gospels': return ['MAT', 'MRK', 'LUK', 'JHN'].includes(code);
-      case 'gospels-acts': return ['MAT', 'MRK', 'LUK', 'JHN', 'ACT'].includes(code);
-      case 'psalms': return code === 'PSA';
-      case 'proverbs': return code === 'PRO';
-      default: return true;
-    }
-  };
-  return Object.keys(chapters)
-    .filter(pick)
-    .sort((a, b) => ORDER[a] - ORDER[b])
-    .flatMap((code) => Array.from({ length: chapters[code] }, (_, i) => `${code}.${i + 1}`));
+  return t;
 }
 
+/** Book codes in Catholic order; deuterocanon only when dc (Lb/g.a vs Lb/g.f + Lb/g.b). */
+function codesOf(table: Record<string, number[]>, dc: boolean) {
+  return Object.keys(table)
+    .filter((c) => { const t = BOOK_BY_CODE[c]?.t; return t && t !== 'AP' && (dc || t !== 'DC'); })
+    .sort((a, b) => ORDER[a] - ORDER[b]);
+}
+
+/** Lc/z;->b(from, to, dc): the books from `from` to `to`, both included. */
+function range(codes: string[], from: string, to: string) {
+  const a = codes.indexOf(from), b = codes.indexOf(to);
+  return a < 0 || b < 0 ? [] : codes.slice(a, b + 1);
+}
+
+function chaptersOf(table: Record<string, number[]>, codes: string[]): Unit[] {
+  return codes.flatMap((c) => table[c].map((v, i) => ({ id: `${c}.${i + 1}`, w: Math.max(1, v || 0) })));
+}
+
+/** Split one list into n parts of about equal weight (same half-weight rule as La/b;->d0). */
+function splitEven(list: Unit[], n: number): Unit[][] {
+  const W = list.reduce((s, u) => s + u.w, 0);
+  const out: Unit[][] = [];
+  let i = 0, cum = 0;
+  for (let k = 0; k < n; k++) {
+    const from = i;
+    if (k === n - 1) i = list.length;
+    else while (i < list.length && cum + list[i].w / 2 <= ((k + 1) * W) / n) cum += list[i++].w;
+    out.push(list.slice(from, i));
+  }
+  return out;
+}
+
+export function buildTracks(cat: Catalog, s: PlanSpec): Track[] {
+  const table = chapterTable(cat);
+  const codes = codesOf(table, s.dc);
+  const spread = (title: string, cs: string[]): Track => ({ title, cycle: false, units: chaptersOf(table, cs) });
+  const tracks: Track[] = [];
+  if (s.whole) {
+    if (s.tracks === '4')
+      tracks.push(spread('Law and history', range(codes, 'GEN', s.dc ? '2MA' : 'EST')), spread('Wisdom and prophets', range(codes, 'JOB', 'MAL')), spread('Gospels and Acts', range(codes, 'MAT', 'ACT')), spread('Letters and Revelation', range(codes, 'ROM', 'REV')));
+    else if (s.tracks === '5')
+      tracks.push(spread('Law', range(codes, 'GEN', 'DEU')), spread('History', range(codes, 'JOS', s.dc ? '2MA' : 'EST')), spread('Wisdom and poetry', range(codes, 'JOB', s.dc ? 'SIR' : 'SNG')), spread('Prophets', range(codes, 'ISA', 'MAL')), spread('New Testament', codes.filter((c) => BOOK_BY_CODE[c].t === 'NT')));
+    else if (s.tracks.startsWith('split:')) {
+      const n = +s.tracks.slice(6);
+      splitEven(chaptersOf(table, codes), n).forEach((u, k) => tracks.push({ title: `Track ${k + 1}`, cycle: false, units: u }));
+    } else tracks.push(spread('The whole Bible', codes));
+  } else {
+    if (s.ot) tracks.push(spread('Old Testament', codes.filter((c) => BOOK_BY_CODE[c].t !== 'NT')));
+    if (s.nt) tracks.push(spread('New Testament', codes.filter((c) => BOOK_BY_CODE[c].t === 'NT')));
+    if (s.gospels) tracks.push(spread('Gospels', range(codes, 'MAT', 'JHN')));
+  }
+  // Lc/z;->c: with a daily Psalm or Proverb, Psalms and Proverbs leave the other tracks.
+  if (s.psalm || s.proverbs) for (const t of tracks) t.units = t.units.filter((u) => !/^(PSA|PRO)\./.test(u.id));
+  if (s.psalm) tracks.push({ title: 'A Psalm every day', cycle: true, units: chaptersOf(table, ['PSA']) });
+  if (s.proverbs) tracks.push({ title: 'A chapter of Proverbs every day', cycle: true, units: chaptersOf(table, ['PRO']) });
+  for (const id of s.books) {
+    const b = cat.books.find((x) => x.id === id);
+    if (b) tracks.push({ title: b.title, cycle: false, units: Array.from({ length: b.count }, (_, i) => ({ id: `${b.id}#${i}`, w: 1 })) });
+  }
+  return tracks.filter((t) => t.units.length);
+}
+
+/** La/b;->X(start, days, rest, 1): calendar days 1..days from the start, rest days left out. */
+function readingDates(start: Date, days: number, rest: number[]): string[] {
+  const out: string[] = [];
+  for (let i = 1; i <= days; i++) {
+    const d = addDays(start, i - 1);
+    if (!rest.includes(d.getDay())) out.push(ymd(d));
+  }
+  return out;
+}
+
+/**
+ * La/b;->d0: every track gives something on each reading day.
+ * CYCLE (daily Psalm / Proverb): day i reads unit i mod size.
+ * SPREAD: weight W of all units; day k (not the last) ends where cum + w/2 > (k+1)·W/n; the last day takes the rest.
+ */
+export function buildSchedule(tracks: Track[], dates: string[]): { date: string; units: string[] }[] {
+  const n = dates.length;
+  const days: string[][] = dates.map(() => []);
+  for (const t of tracks) {
+    if (t.cycle) { for (let i = 0; i < n; i++) days[i].push(t.units[i % t.units.length].id); continue; }
+    splitEven(t.units, n).forEach((part, k) => days[k].push(...part.map((u) => u.id)));
+  }
+  return dates.map((date, i) => ({ date, units: days[i] })).filter((d) => d.units.length);
+}
+
+/** Ld/U0 start choices. */
+function startDate(choice: string, custom: string, now = new Date()): Date {
+  const t = atNoon(now);
+  switch (choice) {
+    case 'tomorrow': return addDays(t, 1);
+    case 'sunday': return addDays(t, 7 - t.getDay());
+    case 'month': return new Date(t.getFullYear(), t.getMonth() + 1, 1, 12);
+    case 'jan': return new Date(t.getFullYear() + 1, 0, 1, 12);
+    case 'date': { const [y, m, d] = custom.split('-').map(Number); return y ? new Date(y, m - 1, d, 12) : t; }
+    default: return t;
+  }
+}
+
+/** Ld/U0 length choices: months (0 = "Number of days…"). Months count as calendar days from the start. */
+const LENGTHS: [number, string][] = [[1, '1 month'], [3, '3 months'], [6, '6 months'], [12, '1 year'], [18, '18 months'], [24, '2 years'], [36, '3 years'], [0, 'Number of days…']];
+const monthsToDays = (start: Date, n: number) => daysBetween(start, new Date(start.getFullYear(), start.getMonth() + n, start.getDate(), 12));
+
+/** Even split by count, kept for plans made before 0.2.0 (they have no spec). */
 function schedule(list: string[], start: Date, days: number, rest: number[]): { date: string; units: string[] }[] {
   const readingDates: string[] = [];
   let d = atNoon(start);
@@ -62,19 +148,20 @@ function schedule(list: string[], start: Date, days: number, rest: number[]): { 
 
 export function unitsLabel(us: string[], cat?: Catalog | null): string {
   if (!us.length) return 'Rest day';
-  if (us[0].includes('#')) {
-    const [id, n] = us[0].split('#');
-    const b = cat?.books.find((x) => x.id === id);
-    return `${b?.title || id} · part ${+n + 1}${us.length > 1 ? '–' + (+us[us.length - 1].split('#')[1] + 1) : ''}`;
-  }
+  // Bible units are "GEN.1", library units "imitation#0"; runs of the same book are joined.
+  const split = (u: string) => (u.includes('#') ? u.split('#') : u.split('.'));
   const parts: string[] = [];
   let i = 0;
   while (i < us.length) {
-    const [b, c] = us[i].split('.');
+    const lib = us[i].includes('#');
+    const [b, c] = split(us[i]);
     let j = i;
-    while (j + 1 < us.length && us[j + 1].split('.')[0] === b) j++;
-    const last = us[j].split('.')[1];
-    parts.push(`${BOOK_BY_CODE[b]?.name || b} ${c}${last !== c ? '–' + last : ''}`);
+    while (j + 1 < us.length && us[j + 1].includes('#') === lib && split(us[j + 1])[0] === b && +split(us[j + 1])[1] === +split(us[j])[1] + 1) j++;
+    const last = split(us[j])[1];
+    if (lib) {
+      const t = cat?.books.find((x) => x.id === b)?.title || b;
+      parts.push(`${t} · part ${+c + 1}${j > i ? '–' + (+last + 1) : ''}`);
+    } else parts.push(`${BOOK_BY_CODE[b]?.name || b} ${c}${j > i ? '–' + last : ''}`);
     i = j + 1;
   }
   return parts.join('; ');
@@ -197,33 +284,89 @@ export function Plans({ route }: { route: string[] }) {
 }
 
 function NewPlan({ cat, deutero, onCreate }: { cat: Catalog; deutero: boolean; onCreate: (p: Plan) => void }) {
-  const [preset, setPreset] = useState('bible');
-  const [days, setDays] = useState(365);
-  const [start, setStart] = useState(ymd(new Date()));
-  const [rest, setRest] = useState<number[]>([]);
+  // Defaults from Ld/U0;-><init>: whole Bible, deuterocanon, 1 year, today, no rest days, no reminder.
+  const [name, setName] = useState('My reading plan');
+  const [whole, setWhole] = useState(true);
+  const [ot, setOt] = useState(false);
+  const [nt, setNt] = useState(false);
+  const [gospels, setGospels] = useState(false);
   const [dc, setDc] = useState(deutero);
-  const [name, setName] = useState('');
-  const pr = PRESETS.find((p) => p.id === preset)!;
-  const list = units(cat, preset, dc);
-  const valid = days >= 1 && days <= 7300 && rest.length < 7 && list.length > 0;
+  const [psalm, setPsalm] = useState(false);
+  const [proverbs, setProverbs] = useState(false);
+  const [books, setBooks] = useState<string[]>([]);
+  const [tracks, setTracks] = useState('each');
+  const [months, setMonths] = useState(12);
+  const [custom, setCustom] = useState(120);
+  const [startChoice, setStartChoice] = useState('today');
+  const [startCustom, setStartCustom] = useState(ymd(new Date()));
+  const [rest, setRest] = useState<number[]>([]);
+  const [remind, setRemind] = useState('');
+  const [error, setError] = useState<[string, string] | null>(null);
+
+  const start = startDate(startChoice, startCustom);
+  const days = months ? monthsToDays(start, months) : custom;
+  const spec: PlanSpec = { whole, ot, nt, gospels, dc, psalm, proverbs, books, tracks, days, rest };
+  const tr = buildTracks(cat, spec);
+  const check = (label: string, on: boolean, set: (v: boolean) => void) => (
+    <div class="aa-row"><span>{label}</span><Switch checked={on} onChange={set} /></div>
+  );
+
+  const create = () => {
+    // La/b;->u checks, with the messages of Ld/p;->a.
+    if (days < 1 || days > 7300) return setError(["Can't make this plan", 'A plan lasts 1 to 7300 days']);
+    if (!tr.length) return setError(['Nothing to read', 'Choose at least one thing to read.']);
+    if (rest.length >= 7) return setError(['No reading days', 'Leave at least one day of the week for reading.']);
+    const sched = buildSchedule(tr, readingDates(start, days, rest));
+    onCreate({ id: 'plan-' + Date.now(), name: name.trim() || 'My reading plan', start: ymd(start), days, restDays: rest, schedule: sched, done: [], reminder: remind || undefined, spec });
+  };
+
   return (
     <div>
-      <p class="muted small">Choose what to read, how long, the start date (any date, past or future) and rest days. Then tap Create plan.</p>
-      <label class="field"><span>What to read</span>
-        <Select value={preset} onChange={(v) => { setPreset(v); setDays(PRESETS.find((p) => p.id === v)!.days); }} options={PRESETS.map((p) => ({ value: p.id, label: p.label }))} />
-      </label>
-      {!preset.startsWith('book:') && !['psalms', 'proverbs', 'nt', 'gospels', 'gospels-acts'].includes(preset) && (
-        <div class="aa-row"><span>With deuterocanonical (Catholic) books</span><Switch checked={dc} onChange={setDc} /></div>
+      <label class="field"><span>Plan name</span><input value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} /></label>
+
+      <h3 class="grp">What to read</h3>
+      {check('The whole Bible', whole, setWhole)}
+      {!whole && check('Old Testament', ot, setOt)}
+      {!whole && check('New Testament', nt, setNt)}
+      {!whole && check('The four Gospels only', gospels, setGospels)}
+      {check('Include the deuterocanonical books (Catholic Bible)', dc, setDc)}
+      {check('A Psalm every day', psalm, setPsalm)}
+      {check('A chapter of Proverbs every day', proverbs, setProverbs)}
+      {cat.books.length > 0 && <p class="hint">From your library</p>}
+      {cat.books.map((b) => check(b.title, books.includes(b.id), (v) => setBooks(v ? [...books, b.id] : books.filter((x) => x !== b.id))))}
+
+      {whole && (
+        <>
+          <h3 class="grp">Read side by side</h3>
+          <label class="field"><span>Tracks</span>
+            <Select value={tracks} onChange={setTracks} options={[
+              { value: 'each', label: 'One track for each choice' },
+              { value: '4', label: '4 tracks: History · Wisdom & Prophets · Gospels & Acts · Letters' },
+              { value: '5', label: '5 tracks: Law · History · Wisdom · Prophets · New Testament' },
+              ...Array.from({ length: 9 }, (_, i) => ({ value: `split:${i + 2}`, label: `Split the Bible evenly into ${i + 2} tracks` })),
+            ]} />
+          </label>
+          <p class="hint">Tracks are read in parallel: each day has a reading from every track, e.g. Old Testament, Wisdom, Gospels and Letters.</p>
+        </>
       )}
-      <label class="field"><span>How long (days, 1–7300)</span>
-        <input type="number" min={1} max={7300} value={days} onInput={(e) => setDays(+(e.target as HTMLInputElement).value)} />
+
+      <h3 class="grp">How long</h3>
+      <label class="field"><span>Length</span>
+        <Select value={String(months)} onChange={(v) => setMonths(+v)} options={LENGTHS.map(([n, l]) => ({ value: String(n), label: l }))} />
       </label>
-      <div class="chips">
-        {[[30, '1 month'], [90, '3 months'], [180, '6 months'], [365, '1 year'], [730, '2 years']].map(([n, l]) => (
-          <button class={'chip' + (days === n ? ' on' : '')} onClick={() => setDays(n as number)}>{l}</button>
-        ))}
-      </div>
-      <label class="field"><span>Start on</span><input type="date" value={start} onInput={(e) => setStart((e.target as HTMLInputElement).value)} /></label>
+      {months === 0 && (
+        <label class="field"><span>Days (7–3650)</span>
+          <input type="number" min={7} max={3650} value={custom} onInput={(e) => setCustom(Math.max(7, Math.min(3650, +(e.target as HTMLInputElement).value || 7)))} />
+        </label>
+      )}
+
+      <h3 class="grp">Start</h3>
+      <Select value={startChoice} onChange={setStartChoice} options={[
+        { value: 'today', label: 'Today' }, { value: 'tomorrow', label: 'Tomorrow' }, { value: 'sunday', label: 'Next Sunday' },
+        { value: 'month', label: '1st of next month' }, { value: 'jan', label: '1 January' }, { value: 'date', label: 'Choose a date…' },
+      ]} />
+      {startChoice === 'date' && <label class="field"><span>Date</span><input type="date" value={startCustom} onInput={(e) => setStartCustom((e.target as HTMLInputElement).value)} /></label>}
+
       <div class="field"><span>Rest days (no readings)</span>
         <div class="chips">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => (
@@ -231,19 +374,17 @@ function NewPlan({ cat, deutero, onCreate }: { cat: Catalog; deutero: boolean; o
           ))}
         </div>
       </div>
-      <label class="field"><span>Plan name</span><input value={name} placeholder={pr.label} onInput={(e) => setName((e.target as HTMLInputElement).value)} /></label>
-      <p class="muted small">{list.length} {preset.startsWith('book:') ? 'sections' : 'chapters'} · about {(list.length / Math.max(1, days)).toFixed(1)} a day</p>
-      {rest.length >= 7 && <p class="error">Leave at least one day of the week for reading.</p>}
-      <button
-        class="btn block"
-        disabled={!valid}
-        onClick={() => {
-          const [y, m, d] = start.split('-').map(Number);
-          onCreate({ id: 'plan-' + Date.now(), name: name.trim() || pr.label, start, days, restDays: rest, schedule: schedule(list, new Date(y, m - 1, d, 12), days, rest), done: [] });
-        }}
-      >
-        Create plan
-      </button>
+
+      <h3 class="grp">Reminder</h3>
+      <div class="aa-row">
+        <span>{remind ? `Daily reminder at ${remind}` : 'No reminder'}</span>
+        {remind ? <button class="btn-text" onClick={() => setRemind('')}>Remove reminder</button> : <button class="btn-text" onClick={() => setRemind('07:00')}>Set</button>}
+      </div>
+      {remind && <input type="time" value={remind} onInput={(e) => setRemind((e.target as HTMLInputElement).value)} />}
+
+      <p class="muted small">{days} days{rest.length ? ` · rests ${rest.map((i) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i]).join(', ')}` : ''} · from {start.toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })}{tr.length > 1 ? ` · ${tr.length} tracks` : ''}</p>
+      {error && <p class="error"><b>{error[0]}</b> — {error[1]}</p>}
+      <button class="btn block" onClick={create}>Create plan</button>
     </div>
   );
 }
@@ -308,7 +449,7 @@ function PlanDetail({ plan, cat, isCurrent, save, remove, makeCurrent }: { plan:
         {!isCurrent && <button class="list-btn" onClick={() => { makeCurrent(); setMenu(false); }}><b>Make this my current plan</b></button>}
         <button class="list-btn" onClick={() => { const n = prompt('Rename plan', plan.name); if (n) save({ ...plan, name: n }); setMenu(false); }}><b>Rename…</b></button>
         <button class="list-btn" onClick={() => { const r = prompt('Reminder time (HH:MM, empty = none)', plan.reminder || '07:00'); save({ ...plan, reminder: r || undefined }); setMenu(false); }}><b>Reminder time…</b><span>{plan.reminder ? `Daily reminder at ${plan.reminder}` : 'No reminder'}</span></button>
-        <button class="list-btn" onClick={() => { const d = prompt('Change start date (YYYY-MM-DD)', plan.start); if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) { const [y, m, dd] = d.split('-').map(Number); save({ ...plan, start: d, schedule: schedule(all, new Date(y, m - 1, dd, 12), plan.days, plan.restDays) }); } setMenu(false); }}><b>Change start date…</b></button>
+        <button class="list-btn" onClick={() => { const d = prompt('Change start date (YYYY-MM-DD)', plan.start); if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) { const [y, m, dd] = d.split('-').map(Number); const st = new Date(y, m - 1, dd, 12); save({ ...plan, start: d, schedule: plan.spec && cat ? buildSchedule(buildTracks(cat, plan.spec), readingDates(st, plan.days, plan.restDays)) : schedule(all, st, plan.days, plan.restDays) }); } setMenu(false); }}><b>Change start date…</b></button>
         <button class="list-btn" onClick={() => { exportIcs(); setMenu(false); }}><b>Export to calendar (.ics)</b></button>
         <button class="list-btn" onClick={() => { if (confirm('Reset progress? All days will be marked unread.')) save({ ...plan, done: [] }); setMenu(false); }}><b>Reset progress</b></button>
         <button class="list-btn danger" onClick={() => { if (confirm(`Delete “${plan.name}”? Its progress will be lost.`)) remove(); }}><b>Delete plan</b></button>
