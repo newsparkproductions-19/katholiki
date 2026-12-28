@@ -33,6 +33,10 @@ A small, private Catholic faith companion for Android 5.0 and newer. Free, open 
 
 ## Download
 
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.nsp.katholiki%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fnewsparkproductions-19%2Fkatholiki%22%2C%22author%22%3A%22New%20Spark%20Productions%22%2C%22name%22%3A%22KATHOLIKI%22%7D"><img src="docs/badge_obtainium.png" alt="Get KATHOLIKI on Obtainium" height="80"></a>
+
+On an Android phone, tap the button to add KATHOLIKI to Obtainium.
+
 - **Web version:** open [KATHOLIKI Web](https://newsparkproductions-19.github.io/katholiki/) in any browser, with nothing to install. It needs an internet connection to open, and your notes and settings stay in that browser.
 - **GitHub:** the APK is attached to each release on the [Releases page](https://github.com/newsparkproductions-19/katholiki/releases). Latest: [KATHOLIKI 0.2.0](https://github.com/newsparkproductions-19/katholiki/releases/tag/v0.2.0).
 
